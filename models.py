@@ -428,6 +428,8 @@ class HostedTerminal(Base):
     exempt = Column(Boolean, nullable=False, default=False)
     stripe_session_id = Column(String(255)) # The last Checkout opened for it
     stripe_subscription_id = Column(String(64), index=True)
+    # Paid with the portfolio: the hosting is this item of the portfolio's subscription (stripe_subscription_id)
+    stripe_item_id = Column(String(64))
     stripe_status = Column(String(32)) # active, trialing, past_due, canceled...
     stripe_period_end = Column(DateTime) # The paid period's end, as Stripe last said
     stripe_cancel_at_period_end = Column(Boolean, nullable=False, default=False)

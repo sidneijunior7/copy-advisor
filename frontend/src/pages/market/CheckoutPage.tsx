@@ -20,7 +20,7 @@ import { AFTER_VERIFY_KEY } from '../EmailLinks';
 import { CpfStep, DetailsStep, EmailStep, LoginStep, NameStep, PASSWORD_MIN } from './checkout/AccountSteps';
 import CapitalStep from './checkout/CapitalStep';
 import ContractsStep from './checkout/ContractsStep';
-import { periodWords, planTitle, signedMoney, unitOf } from './checkout/format';
+import { cloudBundled, periodWords, planTitle, signedMoney, unitOf } from './checkout/format';
 import HostingStep from './checkout/HostingStep';
 import { OrderBar, OrderSummary } from './checkout/OrderSummary';
 import { CheckoutColumns, CheckoutSkeleton } from './checkout/parts';
@@ -475,6 +475,7 @@ export default function CheckoutPage() {
                     )}
                     {step === 'hosting' && (
                         <HostingStep value={wantsHosting} onChange={setWantsHosting} price={listing.hosting_price}
+                            bundled={cloudBundled(tier, listing.hosting_price, listing.pay_online, promo)}
                             onContinue={() => { saveLead({ wants_hosting: wantsHosting, step: 'hosting' }); goNext('hosting'); }} />
                     )}
                     {step === 'login_password' && (

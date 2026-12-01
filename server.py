@@ -1397,15 +1397,25 @@ def update_my_settings(license_id: int, data: clients.ClientSettings, current_us
 def update_my_hosting(license_id: int, changes: ClientHosting, current_user: models.User = Depends(get_current_user),
                       db: Session = Depends(get_db)):
     """The client hosts its own license: the manager never sees the broker password. With STRIPE_HOSTING_PRICE_ID
-    set, a new terminal only runs once its hosting is paid (/hosting/checkout)."""
+    set, a new terminal only runs once its hosting is paid: with the portfolio, in the checkout, or apart
+    (/hosting/checkout)."""
     f = hosting_cipher()
     lic = own_license(license_id, current_user, db)
     account_required(lic)
     charged = payments.hosting_price() is not None
-    if charged and db.query(models.HostedTerminal).filter(models.HostedTerminal.license_id == lic.id).first() is None:
-        no_room(db)
-    return save_hosting(lic, hosting.HostingUpdate(**changes.model_dump()), f, current_user, db,
-                        exempt=payments.hosting_price() is None)
+    new = db.query(models.HostedTerminal.id).filter(models.HostedTerminal.license_id == lic.id).first() is None
+    prepaid = payments.bundled_hosting(db, lic.id) if charged and new else None
+    if charged and new and prepaid is None:
+        no_room(db)  # Already paid for: it waits in the queue instead (watch_hosting_queue)
+    out = save_hosting(lic, hosting.HostingUpdate(**changes.model_dump()), f, current_user, db, exempt=not charged)
+    if prepaid is not None:
+        t = db.query(models.HostedTerminal).filter(models.HostedTerminal.license_id == lic.id).one()
+        now = datetime.datetime.utcnow()
+        if payments.attach_bundled(db, t, prepaid[0], prepaid[1], now):
+            db.commit()
+            db.refresh(t)
+            out = hosting.terminal_out(t, now)
+    return out
 
 @app.delete("/me/licenses/{license_id}/hosting")
 def remove_my_hosting(license_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1433,6 +1443,9 @@ def open_hosting_checkout(license_id: int, current_user: models.User = Depends(g
     t = my_terminal(license_id, current_user, db)
     if t.exempt: raise HTTPException(status_code=409, detail="A hospedagem desta licença não é cobrada")
     if t.stripe_status in payments.RENEWING: raise HTTPException(status_code=409, detail="A hospedagem desta licença já está paga")
+    if payments.link_bundled(db, t, datetime.datetime.utcnow()):  # Paid with the portfolio: back to the license, paid
+        db.commit()
+        return {"url": f"{mailer.public_url()}/client/licenses/{license_id}?hospedagem=ok"}
     if t.pod_id is None:  # A terminal that ran before keeps its place in its pod
         no_room(db)
     try:

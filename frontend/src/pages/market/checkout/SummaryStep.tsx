@@ -8,7 +8,7 @@ import SellerInfo from '../../../components/market/SellerInfo';
 import { Input } from '../../../components/ui/Field';
 import { formatMoney, hostingPriceLabel } from '../../../lib/money';
 import { cn } from '../../../lib/utils';
-import { CLOUD_BILLED_APART, cloudPrice, planTitle, tierPriceText } from './format';
+import { CLOUD_BILLED_APART, CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, planTitle, tierPriceText } from './format';
 import { Step, StepCta, StepHeader } from './parts';
 
 const RISK_TEXT = 'Entendo que operar envolve risco de perda, que resultados passados não garantem resultados futuros '
@@ -76,6 +76,8 @@ export function PaySummary(p: SummaryProps) {
     const offered = listing.hosting_allowed && listing.hosting_room === true;
     const cloud = offered && wantsHosting === true;
     const consult = tier.price == null;
+    const bundled = cloud && cloudBundled(tier, listing.hosting_price, listing.pay_online);
+    const total = (tier.price ?? 0) + (bundled && listing.hosting_price ? listing.hosting_price.price : 0);
     const ctaText = listing.pay_online ? 'Ir para o pagamento seguro'
         : listing.checkout_url ? 'Continuar para o pagamento do trader' : 'Enviar pedido ao trader';
 
@@ -112,7 +114,7 @@ export function PaySummary(p: SummaryProps) {
                 {offered && wantsHosting != null && (
                     <Row label="Onde a cópia roda"
                         value={<span className="flex items-center gap-1.5">{cloud ? <><Cloud className="size-4 text-primary" /> Na nuvem da Trademetric</> : <><Monitor className="size-4 text-muted-foreground" /> No meu computador ou VPS</>}</span>}
-                        detail={cloud ? (listing.hosting_price ? CLOUD_BILLED_APART : 'Sem custo a mais') : 'Você instala o replicador depois de assinar'}
+                        detail={cloud ? (listing.hosting_price ? (bundled ? CLOUD_BILLED_WITH_PLAN : CLOUD_BILLED_APART) : 'Sem custo a mais') : 'Você instala o replicador depois de assinar'}
                         aside={cloud ? cloudPrice(listing.hosting_price) : 'Grátis'} onEdit={() => p.onEdit('hosting')} />
                 )}
                 {listing.hosting_allowed && !offered && (
@@ -128,8 +130,8 @@ export function PaySummary(p: SummaryProps) {
                     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Preço</dt><dd className="text-right">Sob consulta: o trader responde com o valor</dd></div>
                 ) : listing.pay_online ? (
                     <>
-                        <div className="flex justify-between gap-3 text-base font-bold"><dt>Total hoje</dt><dd>{formatMoney(tier.price ?? 0, tier.currency)}</dd></div>
-                        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Depois, a cada {periodLabel(tier.days)}</dt><dd>{formatMoney(tier.price ?? 0, tier.currency)}</dd></div>
+                        <div className="flex justify-between gap-3 text-base font-bold"><dt>Total hoje</dt><dd>{formatMoney(total, tier.currency)}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Depois, a cada {periodLabel(tier.days)}</dt><dd>{formatMoney(total, tier.currency)}</dd></div>
                     </>
                 ) : (
                     <div className="flex justify-between gap-3 text-base font-bold">
@@ -137,7 +139,7 @@ export function PaySummary(p: SummaryProps) {
                         <dd>{tierPriceText(tier, periodLabel)}</dd>
                     </div>
                 )}
-                {cloud && listing.hosting_price && (
+                {cloud && !bundled && listing.hosting_price && (
                     <div className="flex justify-between gap-3 border-t border-border pt-2">
                         <dt className="text-muted-foreground">Nuvem, à parte</dt><dd>{hostingPriceLabel(listing.hosting_price)}</dd>
                     </div>

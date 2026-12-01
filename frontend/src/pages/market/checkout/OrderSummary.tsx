@@ -4,7 +4,7 @@ import type { PublicListing, SimulationStep } from '../../../api';
 import { formatMoney, hostingPriceLabel } from '../../../lib/money';
 import SellerInfo from '../../../components/market/SellerInfo';
 import { cn } from '../../../lib/utils';
-import { cloudPrice, initials, planTitle, tierPriceText } from './format';
+import { CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, initials, planTitle, tierPriceText } from './format';
 
 export type OrderProps = {
     listing: PublicListing;
@@ -34,6 +34,8 @@ function OrderBody({ listing, tier, promo, code, wantsHosting, periodLabel, copi
     const offered = listing.hosting_allowed && listing.hosting_room === true;
     const cloud = offered && wantsHosting === true;
     const priced = tier.price != null;
+    const bundled = cloud && cloudBundled(tier, listing.hosting_price, listing.pay_online, promo);
+    const total = (tier.price ?? 0) + (bundled && listing.hosting_price ? listing.hosting_price.price : 0);
     return (
         <div className="space-y-4">
             <div className="flex items-center gap-3">
@@ -59,7 +61,7 @@ function OrderBody({ listing, tier, promo, code, wantsHosting, periodLabel, copi
                             <Line icon={cloud ? <Cloud className="size-3.5 text-primary" /> : <Monitor className="size-3.5 text-muted-foreground" />}
                                 label={cloud ? 'Nuvem da Trademetric' : 'No meu computador'}
                                 value={cloud ? cloudPrice(listing.hosting_price) : 'Grátis'}
-                                detail={cloud && listing.hosting_price ? 'À parte, ao conectar a conta' : undefined} />
+                                detail={cloud && listing.hosting_price ? (bundled ? CLOUD_BILLED_WITH_PLAN : 'À parte, ao conectar a conta') : undefined} />
                         )}
                         {listing.hosting_allowed && !offered && (
                             <Line icon={<Monitor className="size-3.5 text-muted-foreground" />} label="No meu computador" value="Grátis"
@@ -75,13 +77,13 @@ function OrderBody({ listing, tier, promo, code, wantsHosting, periodLabel, copi
                         <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Preço</dt><dd>Sob consulta</dd></div>
                     ) : listing.pay_online ? (
                         <>
-                            <div className="flex justify-between gap-3 text-base font-bold"><dt>Total hoje</dt><dd>{formatMoney(tier.price ?? 0, tier.currency)}</dd></div>
-                            <div className="flex justify-between gap-3 text-muted-foreground"><dt>Depois, a cada {periodLabel(tier.days)}</dt><dd>{formatMoney(tier.price ?? 0, tier.currency)}</dd></div>
+                            <div className="flex justify-between gap-3 text-base font-bold"><dt>Total hoje</dt><dd>{formatMoney(total, tier.currency)}</dd></div>
+                            <div className="flex justify-between gap-3 text-muted-foreground"><dt>Depois, a cada {periodLabel(tier.days)}</dt><dd>{formatMoney(total, tier.currency)}</dd></div>
                         </>
                     ) : (
                         <div className="flex justify-between gap-3 font-bold"><dt>Pago ao trader</dt><dd>{tierPriceText(tier, periodLabel)}</dd></div>
                     )}
-                    {cloud && listing.hosting_price && (
+                    {cloud && !bundled && listing.hosting_price && (
                         <div className="flex justify-between gap-3 text-muted-foreground"><dt>Nuvem, à parte</dt><dd>{hostingPriceLabel(listing.hosting_price)}</dd></div>
                     )}
                 </dl>

@@ -38,6 +38,13 @@ export const perContractFalls = (steps: SimulationStep[]) => {
 // What the cloud costs, said the same way in its step, the order and the summary: charged apart, or included
 export const cloudPrice = (price: HostingPrice | null | undefined) => (price ? hostingPriceLabel(price) : 'Incluída');
 export const CLOUD_BILLED_APART = 'Cobrada à parte, ao conectar sua conta MT5';
+export const CLOUD_BILLED_WITH_PLAN = 'No mesmo pagamento da assinatura';
+
+// The cloud goes in the plan's Stripe payment when both have the same currency and period (payments.bundles_with);
+// otherwise, or with a launch code, it is paid apart once the account is connected
+export const cloudBundled = (tier: SimulationStep | null, price: HostingPrice | null | undefined, payOnline: boolean, promo = false) =>
+    !promo && payOnline && tier != null && tier.price != null && price != null
+    && price.currency === tier.currency && price.days === tier.days;
 
 // Whole units typed the Brazilian way: 5.000 or 5000; cents are ignored
 export const parseCapital = (text: string) => Number(text.split(',')[0].replace(/\D/g, ''));

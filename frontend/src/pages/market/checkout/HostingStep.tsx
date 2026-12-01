@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowRight, ChevronDown, Cloud, Wrench } from 'lucide-re
 import type { HostingPrice } from '../../../api';
 import { Badge } from '../../../components/ui/Badge';
 import { formatMoney, periodLabel } from '../../../lib/money';
-import { CLOUD_BILLED_APART, radioKeys } from './format';
+import { CLOUD_BILLED_APART, CLOUD_BILLED_WITH_PLAN, radioKeys } from './format';
 import { ChoiceCard, Step, StepCta, StepHeader } from './parts';
 
 const MANUAL_INSTALL_STEPS = [
@@ -17,8 +17,10 @@ const MANUAL_INSTALL_STEPS = [
 
 // Nothing comes chosen: the client picks how the copy runs. Both cards are short and the same height, so on a
 // phone the two fit on the first screen and neither looks like the wrong one
-export default function HostingStep({ value, onChange, price, onContinue }: {
-    value: boolean | null; onChange: (wants: boolean) => void; price: HostingPrice | null | undefined; onContinue: () => void;
+export default function HostingStep({ value, onChange, price, bundled, onContinue }: {
+    value: boolean | null; onChange: (wants: boolean) => void; price: HostingPrice | null | undefined;
+    bundled: boolean; // Paid with the plan, in the same Stripe payment
+    onContinue: () => void;
 }) {
     const [showSteps, setShowSteps] = useState(false);
     const stepsOpen = showSteps || value === false;
@@ -42,7 +44,7 @@ export default function HostingStep({ value, onChange, price, onContinue }: {
                             <>
                                 <span className="text-xl font-bold">+ {formatMoney(price.price, price.currency)}</span>
                                 <span className="text-sm text-muted-foreground"> /{periodLabel(price.days)}</span>
-                                <span className="block text-xs text-muted-foreground">{CLOUD_BILLED_APART}</span>
+                                <span className="block text-xs text-muted-foreground">{bundled ? CLOUD_BILLED_WITH_PLAN : CLOUD_BILLED_APART}</span>
                             </>
                         ) : <span className="text-xl font-bold">Incluída no plano</span>}
                     </span>

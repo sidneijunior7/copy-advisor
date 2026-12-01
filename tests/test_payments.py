@@ -43,6 +43,7 @@ class FakeStripe:
                                     expire=self._expire)),
             subscriptions=ns(retrieve=lambda i: self._dict(self.subscriptions[i]), update=self._update,
                              cancel=self._cancel),
+            subscription_items=ns(create=self._add_item, delete=self._delete_item),
             billing_portal=ns(sessions=ns(create=lambda p: ns(url=f"https://billing.stripe.test/{p['customer']}"))))
 
     @staticmethod
@@ -69,11 +70,28 @@ class FakeStripe:
             if self.decline:  # pending_if_incomplete: the change waits on the payment
                 s["pending_update"] = {"subscription_items": params["items"]}
                 return self._dict(s)
-            s["items"]["data"][0]["price"] = {"id": params["items"][0]["price"]}
+            change = params["items"][0]
+            next(i for i in s["items"]["data"] if i["id"] == change["id"])["price"] = {"id": change["price"]}
         if "cancel_at_period_end" in params:
             s["cancel_at_period_end"] = params["cancel_at_period_end"]
         self.updates.append((sub_id, params))
         return self._dict(s)
+
+    def _add_item(self, params):
+        s = self.subscriptions[params["subscription"]]
+        end = s["items"]["data"][0]["current_period_end"]
+        item = {"id": f"si_{uuid.uuid4().hex[:10]}", "price": {"id": params["price"]}, "current_period_end": end}
+        s["items"]["data"].append(item)
+        self.item_changes.append(("add", params))
+        return self._dict(item)
+
+    def _delete_item(self, item_id, params):
+        for s in self.subscriptions.values():
+            if any(i["id"] == item_id for i in s["items"]["data"]):
+                s["items"]["data"] = [i for i in s["items"]["data"] if i["id"] != item_id]
+                self.item_changes.append(("delete", item_id, params))
+                return self._dict({"id": item_id, "deleted": True})
+        raise stripe.InvalidRequestError("No such subscription item", "id")
 
     def _cancel(self, sub_id):
         self.subscriptions[sub_id]["status"] = "canceled"
@@ -91,8 +109,9 @@ class FakeStripe:
         self.subscriptions[sub_id] = {
             "id": sub_id, "customer": "cus_1", "status": "trialing" if trial_end else status, "trial_end": trial_end,
             "cancel_at_period_end": False, "metadata": params["subscription_data"]["metadata"],
-            "items": {"data": [{"id": f"si_{sub_id}", "price": {"id": params["line_items"][0]["price"]},
-                                "current_period_end": trial_end or now + period_days * DAY}]}}
+            "items": {"data": [{"id": f"si_{sub_id}_{n}", "price": {"id": line["price"]},
+                                "current_period_end": trial_end or now + period_days * DAY}
+                               for n, line in enumerate(params["line_items"])]}}
         self.sessions[sid]["status"] = "complete"
         return {"type": "checkout.session.completed",
                 "data": {"object": {"id": sid, "mode": "subscription", "subscription": sub_id,
@@ -102,7 +121,7 @@ class FakeStripe:
 @pytest.fixture
 def fake(monkeypatch):
     fake = FakeStripe()
-    fake.updates, fake.cancelled = [], []
+    fake.updates, fake.cancelled, fake.item_changes = [], [], []
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_x")
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", SECRET)
     monkeypatch.setattr(payments, "_client", lambda: fake)
@@ -261,7 +280,7 @@ def test_the_client_changes_the_plan_in_the_mirror(client, fake):
     r = client.post(f"/me/subscriptions/{sub_id}/plan", headers=cli, json={"plan_id": big["id"]})
     assert r.status_code == 200 and r.json()["plan"]["id"] == big["id"]
     _, params = fake.updates[-1]
-    assert params["proration_behavior"] == "always_invoice" and params["items"][0]["id"] == f"si_{s['id']}"
+    assert params["proration_behavior"] == "always_invoice" and params["items"][0]["id"] == f"si_{s['id']}_0"
     after = mine(client, cli, lic["id"])
     assert after["max_lots"] == 5 and after["billing"]["plan"]["id"] == big["id"]
 
@@ -509,3 +528,84 @@ def test_the_admins_hear_of_a_paid_terminal_waiting_for_a_pod(client, hosting_on
         assert db.query(models.HostedTerminal).filter(models.HostedTerminal.license_id == lic["id"]).one().queue_alerted_at is None
     finally:
         db.close()
+
+
+def test_hosting_chosen_in_the_checkout_is_paid_with_the_portfolio(client, hosting_on):
+    fake = hosting_on
+    login = int(uuid.uuid4().int % 10**9)
+    cli, listing, lic, s = paid_license(client, fake, plan=0, wants_hosting=True, mt5_login=login)
+    small, big = listing["plans"]
+    params = fake.sessions[next(reversed(fake.sessions))]["params"]
+    assert params["line_items"] == [{"price": small["stripe_price_id"], "quantity": 1},
+                                    {"price": "price_hosting", "quantity": 1}]
+    assert lic["valid"] and lic["max_lots"] == 2 and lic["billing"]["plan"]["id"] == small["id"]
+
+    # Set up after paying: already paid, so it does not wait for room, and no second payment is opened
+    old_hash = license_hash(lic["id"])
+    r = client.put(f"/me/licenses/{lic['id']}/hosting", headers=cli, json={"server": "Tickmill-Demo", "password": "p4ss"})
+    assert r.status_code == 200, r.text
+    assert r.json()["billing"]["paid"] and r.json()["billing"]["status"] == "active"
+    opened = len(fake.sessions)
+    r = client.post(f"/me/licenses/{lic['id']}/hosting/checkout", headers=cli)
+    assert r.status_code == 409 and len(fake.sessions) == opened  # Already paid
+    pod = make_pod("bundled-pod")
+    [t] = sync(client, pod)
+    assert t["enabled"] and keys.key_hash(t["license_key"]) == license_hash(lic["id"]) != old_hash
+
+    # The plan changes on its own item; the hosting stays
+    r = client.post(f"/me/subscriptions/{lic['billing']['subscription_id']}/plan", headers=cli, json={"plan_id": big["id"]})
+    assert r.status_code == 200, r.text
+    assert sorted(i["price"]["id"] for i in s["items"]["data"]) == sorted([big["stripe_price_id"], "price_hosting"])
+    assert mine(client, cli, lic["id"])["max_lots"] == 5
+
+    # Cancelling the hosting takes its item out: the terminal runs until the period paid, the portfolio goes on
+    r = client.post(f"/me/licenses/{lic['id']}/hosting/renewal", headers=cli, json={"renew": False})
+    assert r.status_code == 200 and r.json()["hosting"]["billing"]["cancel_at_period_end"]
+    assert [c[0] for c in fake.item_changes] == ["delete"] and fake.cancelled == []
+    send(client, {"type": "customer.subscription.updated", "data": {"object": s}})
+    assert sync(client, pod)[0]["enabled"] and mine(client, cli, lic["id"])["valid"]
+
+    # Resuming puts it back, charged with the next renewal
+    r = client.post(f"/me/licenses/{lic['id']}/hosting/renewal", headers=cli, json={"renew": True})
+    assert r.status_code == 200 and not r.json()["hosting"]["billing"]["cancel_at_period_end"]
+    assert fake.item_changes[-1] == ("add", {"subscription": s["id"], "price": "price_hosting", "quantity": 1,
+                                             "proration_behavior": "none"})
+
+    # A renewal extends both
+    for i in s["items"]["data"]:
+        i["current_period_end"] += 30 * DAY
+    send(client, {"type": "invoice.paid", "data": {"object": {"subscription": s["id"]}}})
+    db = database.SessionLocal()
+    try:
+        row = db.query(models.HostedTerminal).filter(models.HostedTerminal.license_id == lic["id"]).one()
+        assert row.stripe_subscription_id == s["id"] and row.stripe_item_id is not None
+        assert (row.stripe_period_end - datetime.datetime.utcnow()).days >= 59
+    finally:
+        db.close()
+
+    # Removing the hosting removes its item only
+    assert client.delete(f"/me/licenses/{lic['id']}/hosting", headers=cli).status_code == 200
+    assert fake.item_changes[-1][0] == "delete" and fake.cancelled == []
+    assert [i["price"]["id"] for i in s["items"]["data"]] == [big["stripe_price_id"]]
+    assert sync(client, pod) == []
+
+
+def test_the_portfolio_ending_stops_the_hosting_paid_with_it(client, hosting_on):
+    fake = hosting_on
+    login = int(uuid.uuid4().int % 10**9)
+    cli, _, lic, s = paid_license(client, fake, wants_hosting=True, mt5_login=login)
+    pod = make_pod("bundled-end-pod")
+    client.put(f"/me/licenses/{lic['id']}/hosting", headers=cli, json={"server": "Tickmill-Demo", "password": "p4ss"})
+    assert sync(client, pod)[0]["enabled"]
+    s["status"] = "canceled"
+    send(client, {"type": "customer.subscription.deleted", "data": {"object": s}})
+    [t] = sync(client, pod)
+    assert not t["enabled"]
+    assert hosting_of(client, cli, lic["id"])["state"] == "unpaid"
+
+
+def test_without_the_cloud_the_checkout_has_only_the_plan(client, hosting_on):
+    fake = hosting_on
+    paid_license(client, fake, wants_hosting=False)
+    params = fake.sessions[next(reversed(fake.sessions))]["params"]
+    assert len(params["line_items"]) == 1 and params["line_items"][0]["price"] != "price_hosting"
