@@ -1,13 +1,30 @@
 
 import { useEffect, useState } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Briefcase, CreditCard, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, Plug, Server, ShieldCheck, Store, Users, X, type LucideIcon } from 'lucide-react';
+import { Outlet, NavLink, useLocation, useOutletContext } from 'react-router-dom';
+import { Briefcase, CreditCard, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { cn } from '../lib/utils';
 
 type NavItem = { path: string; label: string; icon: LucideIcon; end?: boolean };
 type NavSection = { title: string; items: NavItem[] };
+
+// Pages in streaming mode take the whole screen: the sidebar slides away, and a button brings it back
+const IMMERSIVE = ['/client/education'];
+type SidebarControl = { collapsed: boolean; show: () => void };
+
+// The button that brings the sidebar back, shown only while it is collapsed (and on desktop, where it exists)
+export function ShowSidebarButton({ overlay, className }: { overlay?: boolean; className?: string }) {
+    const sidebar = useOutletContext<SidebarControl | undefined>();
+    if (!sidebar?.collapsed) return null;
+    return (
+        <button type="button" onClick={sidebar.show} aria-label="Mostrar o menu" title="Mostrar o menu"
+            className={cn('hidden size-9 shrink-0 animate-fade-in items-center justify-center rounded-full transition-colors md:flex',
+                overlay ? 'bg-black/40 text-white backdrop-blur hover:bg-white/20' : 'text-muted-foreground hover:bg-accent hover:text-foreground', className)}>
+            <PanelLeftOpen className="size-5" />
+        </button>
+    );
+}
 
 // The client's four places, also the tab bar at the bottom of a phone
 const CLIENT_TABS: NavItem[] = [
@@ -92,14 +109,20 @@ function Logo({ className }: { className?: string }) {
     );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarContent({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollapse?: () => void }) {
     const { user, logout } = useAuth();
     const sections = navByRole[user?.role ?? ''] ?? [];
 
     return (
         <div className="flex h-full flex-col">
-            <div className="flex h-16 shrink-0 items-center border-b border-sidebar-border px-6">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border pl-6 pr-3">
                 <Logo />
+                {onCollapse && (
+                    <button type="button" onClick={onCollapse} aria-label="Recolher o menu" title="Recolher o menu"
+                        className="rounded-lg p-1.5 text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
+                        <PanelLeftClose className="size-5" />
+                    </button>
+                )}
             </div>
 
             <nav className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
@@ -173,6 +196,15 @@ export default function AppLayout() {
     const { user } = useAuth();
     const tabs = user?.role === 'CLIENT';
     const [isMobileOpen, setIsMobileOpen] = useState(false);
+    const immersive = IMMERSIVE.some(p => location.pathname === p || location.pathname.startsWith(`${p}/`));
+    const [collapsed, setCollapsed] = useState(immersive);
+    // Entering a page in streaming mode collapses the sidebar (with the slide), leaving it brings it back
+    const [wasImmersive, setWasImmersive] = useState(immersive);
+    if (wasImmersive !== immersive) {
+        setWasImmersive(immersive);
+        setCollapsed(immersive);
+    }
+    const sidebar: SidebarControl = { collapsed, show: () => setCollapsed(false) };
 
     useEffect(() => {
         if (!isMobileOpen) return;
@@ -184,8 +216,9 @@ export default function AppLayout() {
     return (
         <div className="min-h-screen bg-background text-foreground">
             {/* Desktop Sidebar */}
-            <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r border-sidebar-border bg-sidebar md:flex">
-                <SidebarContent />
+            <aside className={cn('fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r border-sidebar-border bg-sidebar transition-[transform,visibility] duration-300 ease-in-out md:flex',
+                collapsed && 'invisible -translate-x-full')} aria-hidden={collapsed || undefined}>
+                <SidebarContent onCollapse={immersive ? () => setCollapsed(true) : undefined} />
             </aside>
 
             {/* Mobile Header */}
@@ -224,9 +257,10 @@ export default function AppLayout() {
             </div>
 
             {/* Main Content */}
-            <main className={cn('flex min-h-[calc(100vh-57px)] flex-col p-4 md:ml-64 md:min-h-screen md:p-6', tabs && 'pb-24 md:pb-6')}>
+            <main className={cn('flex min-h-[calc(100vh-57px)] flex-col p-4 transition-[margin] duration-300 ease-in-out md:min-h-screen md:p-6',
+                collapsed ? 'md:ml-0' : 'md:ml-64', tabs && 'pb-24 md:pb-6')}>
                 <div className="flex-1 animate-fade-in" key={location.pathname}>
-                    <Outlet />
+                    <Outlet context={sidebar} />
                 </div>
                 <footer className="mt-8 border-t border-border pt-6 text-center text-sm text-muted-foreground">
                     © {new Date().getFullYear()} Trademetric. Todos os direitos reservados.

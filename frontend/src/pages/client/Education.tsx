@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, Ch
 import { toast } from 'sonner';
 import api, { type EduFaq, type EduLesson, type EduModule, type MyEducation } from '../../api';
 import EmptyState from '../../components/EmptyState';
+import { ShowSidebarButton } from '../../Layouts/AppLayout';
 import Poster from '../../components/education/Poster';
 import VideoPlayer from '../../components/education/VideoPlayer';
 import { Badge } from '../../components/ui/Badge';
@@ -187,6 +188,7 @@ function Toolbar({ overlay, tab, onTab, faqs, query, onQuery }: {
     return (
         <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2', overlay ? 'px-4 pt-4 md:px-6 md:pt-5 lg:px-10' : '')}>
             <h1 className={cn('flex items-center gap-2 font-spartan text-xl font-bold tracking-tight', searching && 'hidden sm:flex')}>
+                <ShowSidebarButton overlay={overlay} className="-ml-1 mr-1" />
                 <GraduationCap className="size-5 text-primary" /> Educacional
             </h1>
             {/* On phones the tabs go under the title and the search, as in a streaming app */}
@@ -366,9 +368,12 @@ function LessonView({ data, lessonId, onProgress }: { data: MyEducation; lessonI
     return (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
             <div className="space-y-5 lg:col-span-2">
-                <Link to="/client/education" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-                    <ArrowLeft className="size-4" /> Educacional
-                </Link>
+                <div className="flex items-center gap-2">
+                    <ShowSidebarButton className="-ml-1" />
+                    <Link to="/client/education" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+                        <ArrowLeft className="size-4" /> Educacional
+                    </Link>
+                </div>
                 {lesson.video
                     ? <div className="-mx-4 sm:mx-0"><VideoPlayer video={lesson.video} title={lesson.title} /></div>
                     : <Poster src={lesson.thumbnail} seed={module.id} number={number} title={lesson.thumbnail ? undefined : lesson.title} className="rounded-xl" />}
