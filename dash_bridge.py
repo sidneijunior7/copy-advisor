@@ -34,7 +34,7 @@ import urllib.parse
 import urllib.request
 from typing import Callable, Dict, List, Optional, Tuple
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 import database
 import hosting
@@ -347,7 +347,9 @@ def run_once(session_factory=database.SessionLocal, post: Optional[Send] = None,
     db = session_factory()
     total = 0
     try:
-        for link in db.query(models.DashLink).all():
+        # Without the backtest copy: it is the link's big column (one P&L per trade), and this runs every INTERVAL;
+        # read on each round it was most of the database egress. refresh_backtest only writes it
+        for link in db.query(models.DashLink).options(defer(models.DashLink.backtest)).all():
             if (link.status == "error" and link.last_attempt_at is not None
                     and (now - link.last_attempt_at).total_seconds() < ERROR_RETRY_SECONDS):
                 continue
