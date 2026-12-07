@@ -61,8 +61,9 @@ def video(url: Optional[str]) -> Optional[dict]:
     for pattern in _VIMEO:
         m = pattern.match(url)
         if m:
-            hash_ = f"?h={m.group(2)}" if m.group(2) else ""
-            return {"provider": "vimeo", "embed_url": f"https://player.vimeo.com/video/{m.group(1)}{hash_}"}
+            # dnt=1: Vimeo's player records no viewing data and sets no tracking cookie (the Cookie Policy says so)
+            hash_ = f"h={m.group(2)}&" if m.group(2) else ""
+            return {"provider": "vimeo", "embed_url": f"https://player.vimeo.com/video/{m.group(1)}?{hash_}dnt=1"}
     m = _PANDA.match(url)
     if m:
         return {"provider": "panda", "embed_url": f"https://{m.group(1)}/embed/?v={m.group(2)}"}

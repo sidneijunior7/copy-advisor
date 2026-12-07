@@ -4,6 +4,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import CompanyLine from '../components/CompanyLine';
 import { Button } from '../components/ui/Button';
 import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
+import { COOKIES_PATH, CookiePreferencesButton } from '../components/CookieBanner';
 import { cn } from '../lib/utils';
 
 // Pages anyone can open: the marketplace and the links sent by email
@@ -41,9 +42,11 @@ export default function PublicLayout() {
                 <p>Resultados passados não garantem resultados futuros. Operar no mercado envolve risco de perda.</p>
                 <CompanyLine className="mt-1" />
                 <p className="mt-1">© {new Date().getFullYear()} Trademetric. Todos os direitos reservados.</p>
-                <p className="mt-1 space-x-3">
+                <p className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1">
                     <Link to={TERMS_PATH} className="hover:text-foreground">Termos de Uso</Link>
                     <Link to={PRIVACY_PATH} className="hover:text-foreground">Privacidade</Link>
+                    <Link to={COOKIES_PATH} className="hover:text-foreground">Cookies</Link>
+                    <CookiePreferencesButton />
                 </p>
             </footer>
         </div>

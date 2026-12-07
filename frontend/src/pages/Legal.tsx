@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
+import { COOKIES_PATH } from '../components/CookieBanner';
+import { openCookiePreferences } from '../lib/consent';
 import { COMPANY, LEGAL_DATE, LEGAL_VERSION } from '../lib/company';
 
 // The Terms of Use and the Privacy Policy, for the Mirror as a platform: Trademetric supplies the technology, and
@@ -156,12 +158,12 @@ export function PrivacyPage() {
             <Section n={9} title="Cookies e armazenamento no navegador">
                 <p>
                     Não usamos cookies de publicidade nem de medição de audiência. Guardamos no seu navegador apenas o necessário
-                    para o site funcionar: a sua sessão, o tema escolhido e o rascunho do checkout.
+                    para o site funcionar, como a sua sessão, o tema escolhido e o rascunho do checkout.
                 </p>
                 <p>
                     As aulas em vídeo são exibidas por serviços de terceiros (YouTube, Vimeo ou Panda Video), que podem usar
-                    cookies próprios quando você reproduz um vídeo. Se passarmos a medir a audiência, pediremos o seu
-                    consentimento antes.
+                    cookies próprios. Esses players só carregam com o seu consentimento, que você pode retirar quando quiser.
+                    O detalhe de cada item está na <Link to={COOKIES_PATH} className={link}>Política de Cookies</Link>.
                 </p>
             </Section>
 
@@ -181,6 +183,111 @@ export function PrivacyPage() {
                     Podemos atualizar esta política. Mudanças relevantes serão avisadas por e-mail ou na plataforma antes de
                     entrarem em vigor. A versão e a data ficam no topo desta página. Veja também os{' '}
                     <Link to={TERMS_PATH} className={link}>Termos de Uso</Link>.
+                </p>
+            </Section>
+        </LegalDoc>
+    );
+}
+
+function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+    return (
+        <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-left text-xs">
+                <thead className="bg-muted/50 text-foreground">
+                    <tr>{head.map(h => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                    {rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="px-3 py-2 align-top">{c}</td>)}</tr>)}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
+const Name = ({ children }: { children: ReactNode }) => <code className="whitespace-nowrap font-mono text-[11px] text-foreground">{children}</code>;
+
+// Every key the site keeps in the browser (grep localStorage/sessionStorage in src) and every third party that may
+// set cookies. A new key or a new third party is a new row here, and an optional one also a kind in lib/consent.ts
+export function CookiePolicyPage() {
+    return (
+        <LegalDoc title="Política de Cookies">
+            <Section n={1} title="O que são cookies">
+                <p>
+                    Cookies são pequenos arquivos que um site guarda no seu navegador. Recursos parecidos, como o armazenamento
+                    local (localStorage) e o de sessão (sessionStorage), fazem o mesmo papel: lembrar informações entre uma
+                    página e outra. Nesta política, chamamos todos eles de cookies.
+                </p>
+                <p>
+                    Esta política complementa a <Link to={PRIVACY_PATH} className={link}>Política de Privacidade</Link> do
+                    Trademetric Mirror, operado por <strong>{COMPANY.legalName}</strong>, CNPJ {COMPANY.cnpj}.
+                </p>
+            </Section>
+
+            <Section n={2} title="Em resumo">
+                <List>
+                    <li><strong>Não usamos cookies de publicidade</strong>, de perfil nem de medição de audiência, e não vendemos dados.</li>
+                    <li><strong>Usamos só o necessário</strong> para o site funcionar. Esses não podem ser desligados pelo site, porque sem eles não é possível entrar na conta nem concluir uma assinatura.</li>
+                    <li><strong>Os vídeos das aulas</strong> vêm de players de terceiros, que podem usar cookies próprios. Eles só carregam com o seu consentimento.</li>
+                </List>
+            </Section>
+
+            <Section n={3} title="Necessários">
+                <p>
+                    Ficam no seu navegador e não são enviados a terceiros. Base legal: execução do contrato e legítimo interesse
+                    em manter o site funcionando (LGPD, art. 7º, V e IX).
+                </p>
+                <Table head={['Nome', 'Para que serve', 'Duração']} rows={[
+                    [<Name>token</Name>, 'Mantém você conectado à sua conta.', 'Até você sair ou a sessão expirar.'],
+                    [<Name>tdm-cookie-consent</Name>, 'Guarda a sua escolha sobre os cookies opcionais.', 'Até você mudar a escolha ou limpar o navegador.'],
+                    [<Name>tdm-checkout-…</Name>, 'Guarda o rascunho do checkout enquanto você assina um portfólio (armazenamento de sessão).', 'Até concluir a assinatura ou fechar a aba.'],
+                    [<Name>tdm-after-verify</Name>, 'Leva você de volta ao checkout depois de confirmar o e-mail.', 'Apagado quando você volta ao checkout.'],
+                    [<Name>theme</Name>, 'Lembra o tema claro ou escuro.', 'Até você limpar o navegador.'],
+                    [<Name>mirror:sidebar-rail</Name>, 'Lembra se o menu lateral está recolhido.', 'Até você limpar o navegador.'],
+                    [<><Name>hosting-offer-later</Name>, <Name>hosting-offer-later-…</Name></>, 'Lembra que você pediu para ver a oferta da execução na nuvem mais tarde.', '7 dias, ou até você limpar o navegador.'],
+                ]} />
+            </Section>
+
+            <Section n={4} title="Opcionais: vídeos de terceiros">
+                <p>
+                    As aulas da Área Educacional são exibidas pelo player do serviço onde o vídeo está hospedado. Ao carregar, o
+                    player pode guardar cookies próprios e receber dados técnicos, como o seu endereço IP e o navegador, sob a
+                    política de privacidade de cada serviço. Por isso, ele só carrega depois do seu consentimento (LGPD, art. 7º, I).
+                    Sem ele, o resto do site funciona normalmente e o vídeo mostra um aviso no lugar.
+                </p>
+                <Table head={['Serviço', 'Como usamos', 'Política do serviço']} rows={[
+                    ['YouTube (Google)', 'Modo de privacidade aprimorada (youtube-nocookie.com).', <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className={link}>policies.google.com/privacy</a>],
+                    ['Vimeo', 'Com o pedido de não rastrear (dnt) ativado, sem cookies de medição.', <a href="https://vimeo.com/legal/privacy/cookies" target="_blank" rel="noopener noreferrer" className={link}>vimeo.com/legal</a>],
+                    ['Panda Video', 'Player padrão.', <a href="https://www.pandavideo.com/br/nossos-termos/politica-de-cookies" target="_blank" rel="noopener noreferrer" className={link}>pandavideo.com/br</a>],
+                ]} />
+            </Section>
+
+            <Section n={5} title="Pagamentos">
+                <p>
+                    O pagamento das assinaturas é feito na página da Stripe, fora deste site. Lá, a Stripe usa cookies próprios,
+                    necessários para o pagamento e para a prevenção de fraudes, sob a{' '}
+                    <a href="https://stripe.com/br/legal/cookies-policy" target="_blank" rel="noopener noreferrer" className={link}>política de cookies da Stripe</a>.
+                    O Mirror não tem acesso a eles.
+                </p>
+            </Section>
+
+            <Section n={6} title="Como mudar a sua escolha">
+                <List>
+                    <li>
+                        Em <button type="button" onClick={openCookiePreferences} className={link}>Preferências de cookies</button>, também
+                        no rodapé de todas as páginas, você liga ou desliga os opcionais quando quiser. A retirada do consentimento
+                        vale a partir dali e não afeta o que foi feito antes.
+                    </li>
+                    <li>
+                        Nas configurações do seu navegador, você pode apagar ou bloquear cookies e dados de sites. Bloquear os
+                        necessários impede o login.
+                    </li>
+                </List>
+            </Section>
+
+            <Section n={7} title="Alterações e contato">
+                <p>
+                    Se passarmos a usar um novo tipo de cookie opcional, como os de medição de audiência, atualizaremos esta
+                    política e pediremos o seu consentimento antes de usá-lo. Dúvidas e pedidos sobre os seus dados: <Mail />.
                 </p>
             </Section>
         </LegalDoc>

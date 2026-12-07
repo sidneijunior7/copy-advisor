@@ -1,4 +1,7 @@
 import { type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { PRIVACY_PATH, TERMS_PATH } from './TermsNotice';
+import { COOKIES_PATH, CookiePreferencesButton } from './CookieBanner';
 
 // What each side came for: a client to copy someone, a manager to sell copies of his account
 const PITCH = {
@@ -70,9 +73,15 @@ export default function AuthShell({ title, subtitle, audience = 'manager', child
                     </div>
                 </div>
 
-                <p className="relative z-10 text-sm text-muted-foreground">
-                    © {new Date().getFullYear()} Trademetric. Todos os direitos reservados.
-                </p>
+                <div className="relative z-10 space-y-1 text-sm text-muted-foreground">
+                    <p>© {new Date().getFullYear()} Trademetric. Todos os direitos reservados.</p>
+                    <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                        <Link to={TERMS_PATH} className="hover:text-foreground">Termos de Uso</Link>
+                        <Link to={PRIVACY_PATH} className="hover:text-foreground">Privacidade</Link>
+                        <Link to={COOKIES_PATH} className="hover:text-foreground">Cookies</Link>
+                        <CookiePreferencesButton />
+                    </p>
+                </div>
             </div>
 
             <div className="flex w-full items-center justify-center p-5 sm:p-8 lg:w-1/2">

@@ -22,7 +22,7 @@ import payments
 
 logger = logging.getLogger(__name__)
 
-TERMS_VERSION = "1.0"  # The Terms of Use and the Privacy Policy on the site: bump with the texts
+TERMS_VERSION = "1.1"  # The Terms of Use and the Privacy Policy on the site: bump with the texts
 LEAD_DAYS = 30  # A checkout lead that never became an account
 ACCESS_LOG_DAYS = 190  # Six months by law, with a margin: never less
 KEEP_CLOSED = datetime.timedelta(days=5 * 365)  # A closed account's records: defence in court and the regulator's

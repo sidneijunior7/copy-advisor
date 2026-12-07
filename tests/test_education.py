@@ -30,8 +30,8 @@ def test_video_links_become_only_known_players():
     for url in (VIDEO, "https://youtu.be/dQw4w9WgXcQ?t=10", "https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ",
                 "https://www.youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/embed/dQw4w9WgXcQ"):
         assert education.video(url) == {"provider": "youtube", "embed_url": yt}, url
-    assert education.video("https://vimeo.com/123456/abcdef1234")["embed_url"] == "https://player.vimeo.com/video/123456?h=abcdef1234"
-    assert education.video("https://player.vimeo.com/video/123456")["embed_url"] == "https://player.vimeo.com/video/123456"
+    assert education.video("https://vimeo.com/123456/abcdef1234")["embed_url"] == "https://player.vimeo.com/video/123456?h=abcdef1234&dnt=1"
+    assert education.video("https://player.vimeo.com/video/123456")["embed_url"] == "https://player.vimeo.com/video/123456?dnt=1"
     panda = "https://player-vz-7b6cf9e4-8bf.tv.pandavideo.com.br/embed/?v=0d1c1a2b-1111-2222-3333-444455556666"
     assert education.video(panda) == {"provider": "panda", "embed_url": panda}
     for bad in ("http://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.io/watch?v=dQw4w9WgXcQ",

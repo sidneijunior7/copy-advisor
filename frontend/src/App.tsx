@@ -10,7 +10,8 @@ import CheckoutLayout from './Layouts/CheckoutLayout';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import { ForgotPassword, ResetPassword, StopEmails, VerifyEmail } from './pages/EmailLinks';
-import { PrivacyPage, TermsPage } from './pages/Legal';
+import { CookiePolicyPage, PrivacyPage, TermsPage } from './pages/Legal';
+import CookieBanner from './components/CookieBanner';
 import Catalog from './pages/market/Catalog';
 import ListingPage from './pages/market/ListingPage';
 import CheckoutPage from './pages/market/CheckoutPage';
@@ -89,6 +90,7 @@ function App() {
               <Route path="/marketplace/:slug" element={<ListingPage />} />
               <Route path="/termos" element={<TermsPage />} />
               <Route path="/privacidade" element={<PrivacyPage />} />
+              <Route path="/cookies" element={<CookiePolicyPage />} />
             </Route>
             <Route element={<CheckoutLayout />}>
               <Route path="/assinar/:slug" element={<CheckoutPage />} />
@@ -141,6 +143,7 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
+          <CookieBanner />
         </BrowserRouter>
         <ThemedToaster />
       </AuthProvider>

@@ -4,6 +4,8 @@ import { Outlet, NavLink, useLocation, useOutletContext } from 'react-router-dom
 import { Briefcase, CreditCard, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
+import { COOKIES_PATH, CookiePreferencesButton } from '../components/CookieBanner';
 import { cn } from '../lib/utils';
 
 type NavItem = { path: string; label: string; icon: LucideIcon; end?: boolean };
@@ -291,7 +293,13 @@ export default function AppLayout() {
                     <Outlet context={sidebar} />
                 </div>
                 <footer className="mt-8 border-t border-border pt-6 text-center text-sm text-muted-foreground">
-                    © {new Date().getFullYear()} Trademetric. Todos os direitos reservados.
+                    <p>© {new Date().getFullYear()} Trademetric. Todos os direitos reservados.</p>
+                    <p className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">
+                        <NavLink to={TERMS_PATH} className="hover:text-foreground">Termos de Uso</NavLink>
+                        <NavLink to={PRIVACY_PATH} className="hover:text-foreground">Privacidade</NavLink>
+                        <NavLink to={COOKIES_PATH} className="hover:text-foreground">Cookies</NavLink>
+                        <CookiePreferencesButton />
+                    </p>
                 </footer>
             </main>
             {tabs && <TabBar />}

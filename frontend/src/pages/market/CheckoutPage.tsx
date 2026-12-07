@@ -25,6 +25,7 @@ import HostingStep from './checkout/HostingStep';
 import { OrderBar, OrderSummary } from './checkout/OrderSummary';
 import { CheckoutColumns, CheckoutSkeleton } from './checkout/parts';
 import { PRIVACY_PATH, TERMS_PATH } from '../../components/TermsNotice';
+import { COOKIES_PATH, CookiePreferencesButton } from '../../components/CookieBanner';
 import { PaySummary, PromoSummary } from './checkout/SummaryStep';
 import {
     STAGE_LABELS, buildFlow, buildStages, progressOf, resolveStep, stageOf, type StageId, type StepId,
@@ -507,9 +508,11 @@ export default function CheckoutPage() {
                     <footer className="space-y-1 border-t border-border pt-5 text-xs text-muted-foreground">
                         <p>Resultados passados não garantem resultados futuros. Operar no mercado envolve risco de perda.</p>
                         <CompanyLine />
-                        <p className="space-x-3">
+                        <p className="flex flex-wrap gap-x-3 gap-y-1">
                             <a href={TERMS_PATH} target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Termos de Uso</a>
                             <a href={PRIVACY_PATH} target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Privacidade</a>
+                            <a href={COOKIES_PATH} target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Cookies</a>
+                            <CookiePreferencesButton />
                         </p>
                     </footer>
                 </div>
