@@ -12,6 +12,7 @@ type NavSection = { title: string; items: NavItem[] };
 // Pages in streaming mode take the whole screen: the sidebar slides away, and a button brings it back
 const IMMERSIVE = ['/client/education'];
 type SidebarControl = { collapsed: boolean; show: () => void };
+const RAIL_KEY = 'mirror:sidebar-rail';
 
 // The button that brings the sidebar back, shown only while it is collapsed (and on desktop, where it exists)
 export function ShowSidebarButton({ overlay, className }: { overlay?: boolean; className?: string }) {
@@ -109,28 +110,40 @@ function Logo({ className }: { className?: string }) {
     );
 }
 
-function SidebarContent({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollapse?: () => void }) {
+const sideButton = 'rounded-lg p-1.5 text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground';
+
+// rail: only the icons, the label shows on hover; onCollapse shrinks it to the rail (or hides it, in streaming mode), onExpand brings the labels back
+function SidebarContent({ onNavigate, onCollapse, onExpand, rail }: { onNavigate?: () => void; onCollapse?: () => void; onExpand?: () => void; rail?: boolean }) {
     const { user, logout } = useAuth();
     const sections = navByRole[user?.role ?? ''] ?? [];
 
     return (
         <div className="flex h-full flex-col">
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border pl-6 pr-3">
-                <Logo />
-                {onCollapse && (
-                    <button type="button" onClick={onCollapse} aria-label="Recolher o menu" title="Recolher o menu"
-                        className="rounded-lg p-1.5 text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
-                        <PanelLeftClose className="size-5" />
+            {rail ? (
+                <div className="flex h-16 shrink-0 items-center justify-center border-b border-sidebar-border">
+                    <button type="button" onClick={onExpand} aria-label="Expandir o menu" title="Expandir o menu" className={sideButton}>
+                        <PanelLeftOpen className="size-5" />
                     </button>
-                )}
-            </div>
+                </div>
+            ) : (
+                <div className="flex h-16 shrink-0 items-center justify-between border-b border-sidebar-border pl-6 pr-3">
+                    <Logo />
+                    {onCollapse && (
+                        <button type="button" onClick={onCollapse} aria-label="Recolher o menu" title="Recolher o menu" className={sideButton}>
+                            <PanelLeftClose className="size-5" />
+                        </button>
+                    )}
+                </div>
+            )}
 
-            <nav className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
+            <nav className={cn('flex flex-1 flex-col overflow-y-auto overflow-x-hidden', rail ? 'gap-3 p-3' : 'gap-6 p-4')}>
                 {sections.map((section, i) => (
-                    <div key={section.title} className={cn(i > 0 && 'border-t border-sidebar-border pt-6')}>
-                        <p className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-sidebar-foreground/50">
-                            {section.title}
-                        </p>
+                    <div key={section.title} className={cn(i > 0 && 'border-t border-sidebar-border', i > 0 && (rail ? 'pt-3' : 'pt-6'))}>
+                        {!rail && (
+                            <p className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-sidebar-foreground/50">
+                                {section.title}
+                            </p>
+                        )}
                         <div className="space-y-1">
                             {section.items.map(item => (
                                 <NavLink
@@ -138,14 +151,16 @@ function SidebarContent({ onNavigate, onCollapse }: { onNavigate?: () => void; o
                                     to={item.path}
                                     end={item.end}
                                     onClick={onNavigate}
+                                    title={rail ? item.label : undefined}
+                                    aria-label={rail ? item.label : undefined}
                                     className={({ isActive }) =>
-                                        cn(navLink, isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : navIdle)
+                                        cn(navLink, rail && 'justify-center px-0', isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : navIdle)
                                     }
                                 >
                                     {({ isActive }) => (
                                         <>
-                                            <item.icon className={cn('h-4 w-4', isActive && 'text-primary')} />
-                                            {item.label}
+                                            <item.icon className={cn('h-4 w-4 shrink-0', isActive && 'text-primary')} />
+                                            {!rail && item.label}
                                         </>
                                     )}
                                 </NavLink>
@@ -155,8 +170,10 @@ function SidebarContent({ onNavigate, onCollapse }: { onNavigate?: () => void; o
                 ))}
             </nav>
 
-            <div className="mt-auto space-y-2 border-t border-sidebar-border p-4">
-                {user && (
+            <div className={cn('mt-auto space-y-2 border-t border-sidebar-border', rail ? 'p-3' : 'p-4')}>
+                {user && (rail ? (
+                    <div className="flex justify-center" title={user.sub}><ThemeToggle /></div>
+                ) : (
                     <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 px-3 py-1">
                             <p className="truncate text-xs text-sidebar-foreground/80" title={user.sub}>{user.sub}</p>
@@ -164,10 +181,11 @@ function SidebarContent({ onNavigate, onCollapse }: { onNavigate?: () => void; o
                         </div>
                         <ThemeToggle />
                     </div>
-                )}
-                <button onClick={logout} className={cn(navLink, navIdle, 'w-full')}>
-                    <LogOut className="h-4 w-4" />
-                    Sair
+                ))}
+                <button onClick={logout} title={rail ? 'Sair' : undefined} aria-label={rail ? 'Sair' : undefined}
+                    className={cn(navLink, navIdle, 'w-full', rail && 'justify-center px-0')}>
+                    <LogOut className="h-4 w-4 shrink-0" />
+                    {!rail && 'Sair'}
                 </button>
             </div>
         </div>
@@ -205,6 +223,15 @@ export default function AppLayout() {
         setCollapsed(immersive);
     }
     const sidebar: SidebarControl = { collapsed, show: () => setCollapsed(false) };
+    // Shrunk to the icons by choice, remembered on this browser; streaming pages hide it whole instead
+    const [railPref, setRailPref] = useState(() => {
+        try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; }
+    });
+    const rail = railPref && !immersive;
+    const setRail = (on: boolean) => {
+        setRailPref(on);
+        try { localStorage.setItem(RAIL_KEY, on ? '1' : '0'); } catch { /* private mode */ }
+    };
 
     useEffect(() => {
         if (!isMobileOpen) return;
@@ -216,9 +243,10 @@ export default function AppLayout() {
     return (
         <div className="min-h-screen bg-background text-foreground">
             {/* Desktop Sidebar */}
-            <aside className={cn('fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r border-sidebar-border bg-sidebar transition-[transform,visibility] duration-300 ease-in-out md:flex',
-                collapsed && 'invisible -translate-x-full')} aria-hidden={collapsed || undefined}>
-                <SidebarContent onCollapse={immersive ? () => setCollapsed(true) : undefined} />
+            <aside className={cn('fixed left-0 top-0 z-40 hidden h-screen flex-col overflow-hidden whitespace-nowrap border-r border-sidebar-border bg-sidebar transition-[width,transform,visibility] duration-300 ease-in-out md:flex',
+                rail ? 'w-[72px]' : 'w-64', collapsed && 'invisible -translate-x-full')} aria-hidden={collapsed || undefined}>
+                <SidebarContent rail={rail} onExpand={() => setRail(false)}
+                    onCollapse={immersive ? () => setCollapsed(true) : () => setRail(true)} />
             </aside>
 
             {/* Mobile Header */}
@@ -258,7 +286,7 @@ export default function AppLayout() {
 
             {/* Main Content */}
             <main className={cn('flex min-h-[calc(100vh-57px)] flex-col p-4 transition-[margin] duration-300 ease-in-out md:min-h-screen md:p-6',
-                collapsed ? 'md:ml-0' : 'md:ml-64', tabs && 'pb-24 md:pb-6')}>
+                collapsed ? 'md:ml-0' : rail ? 'md:ml-[72px]' : 'md:ml-64', tabs && 'pb-24 md:pb-6')}>
                 <div className="flex-1 animate-fade-in" key={location.pathname}>
                     <Outlet context={sidebar} />
                 </div>
