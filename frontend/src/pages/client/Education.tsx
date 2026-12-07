@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, GraduationCap, HelpCircle, Info, Play, PlayCircle, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, GraduationCap, HelpCircle, Info, ListVideo, PanelRightClose, Play, PlayCircle, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type EduFaq, type EduLesson, type EduModule, type MyEducation } from '../../api';
 import EmptyState from '../../components/EmptyState';
@@ -330,6 +330,8 @@ function FaqList({ faqs }: { faqs: EduFaq[] }) {
 function LessonView({ data, lessonId, onProgress }: { data: MyEducation; lessonId: number; onProgress: (lesson: EduLesson, completed: boolean) => void }) {
     const navigate = useNavigate();
     const [saving, setSaving] = useState(false);
+    // On a large screen the module's list starts hidden, so the video takes the width; a button brings it back
+    const [listOpen, setListOpen] = useState(false);
     const all = data.modules.flatMap(itemsOf);
     const index = all.findIndex(i => i.lesson.id === lessonId);
     const current = all[index];
@@ -367,12 +369,18 @@ function LessonView({ data, lessonId, onProgress }: { data: MyEducation; lessonI
 
     return (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-            <div className="space-y-5 lg:col-span-2">
+            <div className={cn('w-full space-y-5', listOpen ? 'lg:col-span-2' : 'mx-auto max-w-6xl lg:col-span-3')}>
                 <div className="flex items-center gap-2">
                     <ShowSidebarButton className="-ml-1" />
                     <Link to="/client/education" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
                         <ArrowLeft className="size-4" /> Educacional
                     </Link>
+                    {!listOpen && (
+                        <button type="button" onClick={() => setListOpen(true)}
+                            className="ml-auto hidden animate-fade-in items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:inline-flex">
+                            <ListVideo className="size-4" /> Aulas do módulo
+                        </button>
+                    )}
                 </div>
                 {lesson.video
                     ? <div className="-mx-4 sm:mx-0"><VideoPlayer video={lesson.video} title={lesson.title} /></div>
@@ -403,8 +411,14 @@ function LessonView({ data, lessonId, onProgress }: { data: MyEducation; lessonI
                     </div>
                 </div>
             </div>
-            <aside className="panel p-4 lg:sticky lg:top-6">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground">Aulas do módulo</p>
+            <aside className={cn('panel p-4 lg:sticky lg:top-6', listOpen ? 'lg:block lg:animate-fade-in' : 'lg:hidden')}>
+                <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs uppercase tracking-wider text-muted-foreground">Aulas do módulo</p>
+                    <button type="button" onClick={() => setListOpen(false)} aria-label="Ocultar as aulas" title="Ocultar as aulas"
+                        className="-mr-1.5 -mt-1.5 hidden rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:block">
+                        <PanelRightClose className="size-4" />
+                    </button>
+                </div>
                 <h2 className="font-semibold leading-tight">{module.title}</h2>
                 <p className="mb-2 text-xs text-muted-foreground">{doneIn(module)} de {module.lessons.length} concluídas</p>
                 <div className="-mx-2 max-h-[70vh] space-y-0.5 overflow-y-auto">
