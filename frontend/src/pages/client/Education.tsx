@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, GraduationCap, HelpCircle, Info, ListVideo, PanelRightClose, Play, PlayCircle, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, GraduationCap, HelpCircle, Info, Play, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type EduFaq, type EduLesson, type EduModule, type MyEducation } from '../../api';
 import EmptyState from '../../components/EmptyState';
@@ -47,13 +47,18 @@ function ProgressBar({ done, total, className }: { done: number; total: number; 
 // Two and a bit per row on phones, up to five and a bit on wide screens
 const IN_ROW = 'w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23.5%] 2xl:w-[18.8%]';
 
-function LessonCard({ item, showModule, progress, className }: { item: Item; showModule?: boolean; progress?: [number, number]; className?: string }) {
+function LessonCard({ item, showModule, progress, active, className }: { item: Item; showModule?: boolean; progress?: [number, number]; active?: boolean; className?: string }) {
     const { lesson, module, number } = item;
     return (
-        <Link to={`/client/education/${lesson.id}`} className={cn('group block', className)}
-            aria-label={`Aula ${number}: ${lesson.title}${lesson.completed ? ', concluída' : ''}`}>
+        <Link to={`/client/education/${lesson.id}`} className={cn('group block', className)} aria-current={active ? 'page' : undefined}
+            aria-label={`Aula ${number}: ${lesson.title}${lesson.completed ? ', concluída' : ''}${active ? ', assistindo agora' : ''}`}>
             <Poster src={lesson.thumbnail} seed={module.id} number={number} title={lesson.thumbnail ? undefined : lesson.title}
-                className="ring-primary/70 transition-shadow group-hover:ring-2 group-focus-visible:ring-2">
+                className={cn('ring-primary/70 transition-shadow group-hover:ring-2 group-focus-visible:ring-2', active && 'ring-2 ring-primary')}>
+                {active && (
+                    <span className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-[0.65rem] font-semibold text-primary-foreground">
+                        <Play className="size-2.5 fill-current" /> Assistindo
+                    </span>
+                )}
                 <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
                     <span className="flex size-11 items-center justify-center rounded-full bg-white/90 text-black shadow-lg"><Play className="size-5 translate-x-px fill-current" /></span>
                 </span>
@@ -86,6 +91,11 @@ function Row({ heading, children }: { heading: ReactNode; children: ReactNode })
         const start = t.scrollLeft <= 4, end = t.scrollLeft + t.clientWidth >= t.scrollWidth - 4;
         setEdges(e => (e.start === start && e.end === end ? e : { start, end }));
     };
+    // A row holding the lesson being watched starts slid to it
+    useEffect(() => {
+        const t = track.current, card = t?.querySelector<HTMLElement>('[aria-current="page"]');
+        if (t && card) t.scrollLeft = card.offsetLeft - t.offsetLeft - parseFloat(getComputedStyle(t).scrollPaddingLeft || '0');
+    }, []);
     useEffect(() => {
         measure();
         window.addEventListener('resize', measure);
@@ -330,8 +340,8 @@ function FaqList({ faqs }: { faqs: EduFaq[] }) {
 function LessonView({ data, lessonId, onProgress }: { data: MyEducation; lessonId: number; onProgress: (lesson: EduLesson, completed: boolean) => void }) {
     const navigate = useNavigate();
     const [saving, setSaving] = useState(false);
-    // On a large screen the module's list starts hidden, so the video takes the width; a button brings it back
-    const [listOpen, setListOpen] = useState(false);
+    // Each lesson opens at the top, with the video in view, even when picked from a row further down
+    useEffect(() => { window.scrollTo({ top: 0 }); }, [lessonId]);
     const all = data.modules.flatMap(itemsOf);
     const index = all.findIndex(i => i.lesson.id === lessonId);
     const current = all[index];
@@ -367,71 +377,61 @@ function LessonView({ data, lessonId, onProgress }: { data: MyEducation; lessonI
         }
     };
 
+    const others = data.modules.filter(m => m.id !== module.id);
     return (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-            <div className={cn('w-full space-y-5', listOpen ? 'lg:col-span-2' : 'mx-auto max-w-6xl lg:col-span-3')}>
-                <div className="flex items-center gap-2">
+        <div className="space-y-6 md:space-y-8">
+            <div>
+                <div className="mb-3 flex h-9 items-center gap-2">
                     <ShowSidebarButton className="-ml-1" />
                     <Link to="/client/education" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
                         <ArrowLeft className="size-4" /> Educacional
                     </Link>
-                    {!listOpen && (
-                        <button type="button" onClick={() => setListOpen(true)}
-                            className="ml-auto hidden animate-fade-in items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:inline-flex">
-                            <ListVideo className="size-4" /> Aulas do módulo
-                        </button>
-                    )}
                 </div>
-                {lesson.video
-                    ? <div className="-mx-4 sm:mx-0"><VideoPlayer video={lesson.video} title={lesson.title} /></div>
-                    : <Poster src={lesson.thumbnail} seed={module.id} number={number} title={lesson.thumbnail ? undefined : lesson.title} className="rounded-xl" />}
-                <div className="space-y-2">
-                    <p className="text-xs font-medium uppercase tracking-wider text-primary">{module.title} · aula {number} de {module.lessons.length}</p>
-                    <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{lesson.title}</h1>
+                {/* Almost full screen: as wide as the height lets it be, leaving the lessons' row peeking above the fold */}
+                <div className="mx-auto w-full md:max-w-[max(36rem,calc((100dvh_-_270px)*16/9))]">
+                    {lesson.video
+                        ? <div className="-mx-4 sm:mx-0"><VideoPlayer video={lesson.video} title={lesson.title} /></div>
+                        : <Poster src={lesson.thumbnail} seed={module.id} number={number} title={lesson.thumbnail ? undefined : lesson.title} className="rounded-xl" />}
+                    <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                        <div className="min-w-0">
+                            <p className="truncate text-xs font-medium uppercase tracking-wider text-primary">{module.title} · aula {number} de {module.lessons.length}</p>
+                            <h1 className="text-xl font-bold tracking-tight md:truncate md:text-lg">{lesson.title}</h1>
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                            <Button variant={lesson.completed ? 'outline' : 'default'} loading={saving} onClick={toggle} className="flex-1 md:flex-none">
+                                {!saving && (lesson.completed ? <CheckCircle2 className="text-success" /> : <Check />)}
+                                {lesson.completed ? 'Concluída' : 'Marcar como concluída'}
+                            </Button>
+                            {prev && <Link to={`/client/education/${prev.lesson.id}`}><Button variant="ghost" size="icon" aria-label="Aula anterior" title="Aula anterior"><ArrowLeft /></Button></Link>}
+                            {next && <Link to={`/client/education/${next.lesson.id}`}><Button variant="outline">Próxima <ArrowRight /></Button></Link>}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <Row heading={
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h2 className="text-base font-semibold leading-tight sm:text-lg">Aulas do módulo</h2>
+                    <span className="text-xs text-muted-foreground">{doneIn(module)} de {module.lessons.length} concluídas</span>
+                </div>
+            }>
+                {itemsOf(module).map(i => <LessonCard key={i.lesson.id} item={i} active={i.lesson.id === lesson.id} className={IN_ROW} />)}
+            </Row>
+
+            {(lesson.summary || lesson.body) && (
+                <div className="max-w-4xl space-y-3">
+                    <h2 className="text-base font-semibold sm:text-lg">Sobre esta aula</h2>
                     <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                         <span>por {module.manager}</span>
                         {module.official && <OfficialBadge />}
                         {lesson.minutes && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" /> {minutesLabel(lesson.minutes)}</span>}
                     </div>
                     {lesson.summary && <p className="text-sm text-muted-foreground">{lesson.summary}</p>}
+                    {lesson.body && <div className="panel p-5"><p className="whitespace-pre-line text-sm leading-relaxed">{lesson.body}</p></div>}
                 </div>
-                {lesson.body && (
-                    <div className="panel p-5">
-                        <p className="whitespace-pre-line text-sm leading-relaxed">{lesson.body}</p>
-                    </div>
-                )}
-                <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
-                    <Button variant={lesson.completed ? 'outline' : 'default'} loading={saving} onClick={toggle}>
-                        {!saving && (lesson.completed ? <CheckCircle2 className="text-success" /> : <Check />)}
-                        {lesson.completed ? 'Concluída' : 'Marcar como concluída'}
-                    </Button>
-                    <div className="flex gap-2">
-                        {prev && <Link to={`/client/education/${prev.lesson.id}`} className="flex-1 sm:flex-none"><Button variant="ghost" className="w-full"><ArrowLeft /> Anterior</Button></Link>}
-                        {next && <Link to={`/client/education/${next.lesson.id}`} className="flex-1 sm:flex-none"><Button variant="outline" className="w-full">Próxima <ArrowRight /></Button></Link>}
-                    </div>
-                </div>
-            </div>
-            <aside className={cn('panel p-4 lg:sticky lg:top-6', listOpen ? 'lg:block lg:animate-fade-in' : 'lg:hidden')}>
-                <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs uppercase tracking-wider text-muted-foreground">Aulas do módulo</p>
-                    <button type="button" onClick={() => setListOpen(false)} aria-label="Ocultar as aulas" title="Ocultar as aulas"
-                        className="-mr-1.5 -mt-1.5 hidden rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:block">
-                        <PanelRightClose className="size-4" />
-                    </button>
-                </div>
-                <h2 className="font-semibold leading-tight">{module.title}</h2>
-                <p className="mb-2 text-xs text-muted-foreground">{doneIn(module)} de {module.lessons.length} concluídas</p>
-                <div className="-mx-2 max-h-[70vh] space-y-0.5 overflow-y-auto">
-                    {itemsOf(module).map(i => <EpisodeRow key={i.lesson.id} item={i} active={i.lesson.id === lesson.id} compact />)}
-                </div>
-                {next && next.module.id !== module.id && (
-                    <Link to={`/client/education/${next.lesson.id}`} className="mt-3 flex items-center gap-2 rounded-lg border border-border p-3 text-sm hover:bg-accent">
-                        <PlayCircle className="size-5 shrink-0 text-primary" />
-                        <span className="min-w-0 flex-1"><span className="block text-xs text-muted-foreground">A seguir, {next.module.title}</span>
-                            <span className="block truncate font-medium">{next.lesson.title}</span></span>
-                    </Link>
-                )}
-            </aside>
+            )}
+
+            {others.map(m => <ModuleRow key={m.id} module={m} onInfo={() => navigate(`/client/education?modulo=${m.id}`)} />)}
         </div>
     );
 }
