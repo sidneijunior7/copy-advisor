@@ -12,6 +12,7 @@ import Register from './pages/Register';
 import { ForgotPassword, ResetPassword, StopEmails, VerifyEmail } from './pages/EmailLinks';
 import { CookiePolicyPage, PrivacyPage, TermsPage } from './pages/Legal';
 import CookieBanner from './components/CookieBanner';
+import MetaPixel from './components/MetaPixel';
 import Catalog from './pages/market/Catalog';
 import ListingPage from './pages/market/ListingPage';
 import CheckoutPage from './pages/market/CheckoutPage';
@@ -144,6 +145,7 @@ function App() {
             <Route path="*" element={<NotFound />} />
           </Routes>
           <CookieBanner />
+          <MetaPixel />
         </BrowserRouter>
         <ThemedToaster />
       </AuthProvider>

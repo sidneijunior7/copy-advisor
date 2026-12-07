@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Field';
 import { copyState, needsSetup, validityLabel } from '../../lib/clientLicense';
 import { apiError } from '../../lib/utils';
+import { trackPurchase } from '../../lib/metaPixel';
 import SlideRow from '../../components/SlideRow';
 
 const POLL_MS = 15_000; // A hosted terminal changes state on its own
@@ -32,6 +33,7 @@ export default function MyLicenses() {
     useEffect(() => {
         if (params.get('pagamento') !== 'ok') return;
         toast.success('Pagamento recebido!', { description: 'Agora falta ativar a cópia: leva 2 minutos.' });
+        trackPurchase();
         const timers = [3_000, 8_000].map(ms => window.setTimeout(() => setReload(n => n + 1), ms));
         setParams({}, { replace: true });
         return () => timers.forEach(t => window.clearTimeout(t));

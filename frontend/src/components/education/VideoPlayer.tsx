@@ -30,7 +30,7 @@ export default function VideoPlayer({ video, title }: { video: EduVideo; title: 
                         Este vídeo é exibido pelo {PROVIDERS[video.provider]}, que pode usar cookies próprios.{' '}
                         <Link to={COOKIES_PATH} className="underline underline-offset-4 hover:text-white">Saiba mais</Link>
                     </p>
-                    <Button size="sm" onClick={() => saveConsent({ videos: true })}>Permitir vídeos e assistir</Button>
+                    <Button size="sm" onClick={() => saveConsent({ videos: true, marketing: consent?.marketing ?? false })}>Permitir vídeos e assistir</Button>
                 </div>
             )}
         </div>

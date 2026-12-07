@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Cookie } from 'lucide-react';
 import { Button } from './ui/Button';
-import { getConsent, onOpenCookiePreferences, openCookiePreferences, saveConsent, useConsent } from '../lib/consent';
+import { getConsent, MARKETING_OFFERED, onOpenCookiePreferences, openCookiePreferences, saveConsent, useConsent, type ConsentChoice } from '../lib/consent';
 import { cn } from '../lib/utils';
 
 export const COOKIES_PATH = '/cookies';
@@ -45,16 +45,18 @@ export default function CookieBanner() {
     const [reopened, setReopened] = useState(false);
     const [details, setDetails] = useState(false);
     const [videos, setVideos] = useState(false);
+    const [marketing, setMarketing] = useState(false);
 
     useEffect(() => onOpenCookiePreferences(() => {
         setVideos(getConsent()?.videos ?? false);
+        setMarketing(getConsent()?.marketing ?? false);
         setDetails(true);
         setReopened(true);
     }), []);
 
     if (consent && !reopened) return null;
 
-    const decide = (choice: { videos: boolean }) => {
+    const decide = (choice: ConsentChoice) => {
         saveConsent(choice);
         setReopened(false);
         setDetails(false);
@@ -71,7 +73,10 @@ export default function CookieBanner() {
                         <p className="text-sm leading-relaxed text-muted-foreground">
                             Usamos apenas o necessário para o site funcionar, como manter você conectado. Os vídeos das aulas
                             vêm do YouTube, do Vimeo ou do Panda Video, que podem usar cookies próprios, e só carregam com a sua
-                            permissão. Não usamos cookies de publicidade. Veja a <Link to={COOKIES_PATH} className={link}>Política de Cookies</Link>.
+                            permissão.{' '}
+                            {MARKETING_OFFERED
+                                ? 'Com a sua permissão, usamos também o Pixel da Meta para medir os nossos anúncios no Facebook e no Instagram.'
+                                : 'Não usamos cookies de publicidade.'} Veja a <Link to={COOKIES_PATH} className={link}>Política de Cookies</Link>.
                         </p>
                     </div>
 
@@ -81,17 +86,21 @@ export default function CookieBanner() {
                                 text="A sua sessão, o tema escolhido, o rascunho do checkout e esta escolha. Sem eles o site não funciona." />
                             <Kind checked={videos} onChange={setVideos} title="Vídeos de terceiros"
                                 text="Carrega os vídeos das aulas pelos players do YouTube, do Vimeo ou do Panda Video, que podem guardar cookies próprios." />
+                            {MARKETING_OFFERED && (
+                                <Kind checked={marketing} onChange={setMarketing} title="Marketing"
+                                    text="O Pixel da Meta conta as visitas e os cadastros vindos dos anúncios no Facebook e no Instagram, para medir e melhorar as campanhas. Os dados vão para a Meta." />
+                            )}
                         </div>
                     )}
 
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
                         {details ? (
-                            <Button variant="ghost" size="sm" onClick={() => decide({ videos })}>Salvar escolhas</Button>
+                            <Button variant="ghost" size="sm" onClick={() => decide({ videos, marketing })}>Salvar escolhas</Button>
                         ) : (
                             <Button variant="ghost" size="sm" onClick={() => setDetails(true)}>Personalizar</Button>
                         )}
-                        <Button variant="secondary" size="sm" className="sm:min-w-36" onClick={() => decide({ videos: false })}>Recusar opcionais</Button>
-                        <Button size="sm" className="sm:min-w-36" onClick={() => decide({ videos: true })}>Aceitar todos</Button>
+                        <Button variant="secondary" size="sm" className="sm:min-w-36" onClick={() => decide({ videos: false, marketing: false })}>Recusar opcionais</Button>
+                        <Button size="sm" className="sm:min-w-36" onClick={() => decide({ videos: true, marketing: true })}>Aceitar todos</Button>
                     </div>
                 </div>
             </div>

@@ -15,6 +15,7 @@ import { LEGAL_VERSION } from '../../lib/company';
 import { formatMoney, periodLabel } from '../../lib/money';
 import { openCheckout } from '../../lib/stripe';
 import { track } from '../../lib/track';
+import { pixel, rememberPurchase } from '../../lib/metaPixel';
 import { apiError, cn } from '../../lib/utils';
 import { AFTER_VERIFY_KEY } from '../EmailLinks';
 import { CpfStep, DetailsStep, EmailStep, LoginStep, NameStep, PASSWORD_MIN } from './checkout/AccountSteps';
@@ -275,6 +276,7 @@ export default function CheckoutPage() {
     const saveLead = (fields: { lots?: number; wants_hosting?: boolean | null; step: StepId }, to = email) => {
         if (loggedIn || promo || !EMAIL.test(to)) return;
         api.post(`/api/marketplace/${slug}/lead`, { email: to, ...fields, wants_hosting: fields.wants_hosting ?? undefined }).catch(() => undefined);
+        if (fields.step === 'email') pixel('Lead', { content_ids: [slug ?? ''], content_type: 'product' });
     };
 
     if (missing) {
@@ -392,7 +394,11 @@ export default function CheckoutPage() {
             track('checkout_submit', { ...base, pay_online: listing.pay_online, plan_id: tier.plan_id, lots: tier.lots, wants_hosting: payload.wants_hosting as boolean });
             const res = await api.post<Subscription>(`/api/marketplace/${listing.slug}/subscribe`, payload);
             sessionStorage.removeItem(storageKey(slug));
-            if (res.data.listing.pay_online) { await openCheckout(res.data.id); return; }
+            if (res.data.listing.pay_online) {
+                rememberPurchase(tier.price, tier.currency, listing.slug);
+                await openCheckout(res.data.id);
+                return;
+            }
             setDone(res.data);
             if (res.data.listing.checkout_url) window.open(res.data.listing.checkout_url, '_blank', 'noopener,noreferrer');
         } catch (err) {

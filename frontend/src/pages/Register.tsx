@@ -9,6 +9,7 @@ import TermsNotice from '../components/TermsNotice';
 import { Button } from '../components/ui/Button';
 import { Field, Input } from '../components/ui/Field';
 import { LEGAL_VERSION } from '../lib/company';
+import { pixel } from '../lib/metaPixel';
 import { apiError, safeNext } from '../lib/utils';
 
 type RegisterForm = { email: string; password: string };
@@ -28,6 +29,7 @@ export default function Register() {
         try {
             const res = await api.post('/register', { email: data.email.trim(), password: data.password, terms_accepted: true, terms_version: LEGAL_VERSION });
             login(res.data.access_token);
+            pixel('CompleteRegistration');
             navigate(next);
         } catch (err) {
             setError('root', { message: apiError(err, 'Não foi possível criar a conta. Tente novamente.') });

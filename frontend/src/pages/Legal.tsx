@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
 import { COOKIES_PATH } from '../components/CookieBanner';
-import { openCookiePreferences } from '../lib/consent';
+import { MARKETING_OFFERED, openCookiePreferences } from '../lib/consent';
 import { COMPANY, LEGAL_DATE, LEGAL_VERSION } from '../lib/company';
 
 // The Terms of Use and the Privacy Policy, for the Mirror as a platform: Trademetric supplies the technology, and
@@ -97,6 +97,9 @@ export function PrivacyPage() {
                         atividade dele, e as regras da plataforma proíbem o uso para outro fim.
                     </li>
                     <li><strong>Prestadores de serviço</strong> que tratam dados em nosso nome: a Supabase, que hospeda o banco de dados em São Paulo; a Stripe, que processa os pagamentos; e serviços de hospedagem de servidores, de envio de e-mails e de monitoramento técnico.</li>
+                    {MARKETING_OFFERED && (
+                        <li><strong>A Meta (Facebook e Instagram)</strong>, só se você permitir os cookies de marketing: as páginas visitadas, o cadastro e a compra, com identificadores do navegador, para medir os nossos anúncios. Não enviamos o seu nome, e-mail, telefone nem CPF. Veja a <Link to={COOKIES_PATH} className={link}>Política de Cookies</Link>.</li>
+                    )}
                     <li><strong>Autoridades</strong>, como a Comissão de Valores Mobiliários, a entidade que credencia os analistas, a Autoridade Nacional de Proteção de Dados e o Poder Judiciário, quando houver obrigação legal ou ordem.</li>
                     <li><strong>Estatísticas públicas:</strong> a página de um portfólio pode mostrar como os seguidores copiaram, sempre de forma agregada e só a partir de um número mínimo de contas, sem identificar ninguém.</li>
                 </List>
@@ -108,7 +111,7 @@ export function PrivacyPage() {
 
             <Section n={5} title="Transferência para fora do Brasil">
                 <p>
-                    Alguns prestadores tratam dados fora do Brasil, em especial a Stripe, que processa os pagamentos. Essas
+                    Alguns prestadores tratam dados fora do Brasil, em especial a Stripe, que processa os pagamentos{MARKETING_OFFERED && ', e a Meta, se você permitir os cookies de marketing'}. Essas
                     transferências se apoiam nos contratos de proteção de dados desses prestadores. Você pode pedir informações
                     sobre elas pelo canal da seção 1.
                 </p>
@@ -157,8 +160,11 @@ export function PrivacyPage() {
 
             <Section n={9} title="Cookies e armazenamento no navegador">
                 <p>
-                    Não usamos cookies de publicidade nem de medição de audiência. Guardamos no seu navegador apenas o necessário
-                    para o site funcionar, como a sua sessão, o tema escolhido e o rascunho do checkout.
+                    Guardamos no seu navegador o necessário para o site funcionar, como a sua sessão, o tema escolhido e o
+                    rascunho do checkout.{' '}
+                    {MARKETING_OFFERED
+                        ? 'Com o seu consentimento, usamos também o Pixel da Meta para medir os nossos anúncios no Facebook e no Instagram.'
+                        : 'Não usamos cookies de publicidade nem de medição de audiência.'}
                 </p>
                 <p>
                     As aulas em vídeo são exibidas por serviços de terceiros (YouTube, Vimeo ou Panda Video), que podem usar
@@ -225,7 +231,11 @@ export function CookiePolicyPage() {
 
             <Section n={2} title="Em resumo">
                 <List>
-                    <li><strong>Não usamos cookies de publicidade</strong>, de perfil nem de medição de audiência, e não vendemos dados.</li>
+                    {MARKETING_OFFERED ? (
+                        <li><strong>Marketing só com o seu consentimento:</strong> o Pixel da Meta mede os nossos anúncios no Facebook e no Instagram, e só carrega se você permitir. Não vendemos dados.</li>
+                    ) : (
+                        <li><strong>Não usamos cookies de publicidade</strong>, de perfil nem de medição de audiência, e não vendemos dados.</li>
+                    )}
                     <li><strong>Usamos só o necessário</strong> para o site funcionar. Esses não podem ser desligados pelo site, porque sem eles não é possível entrar na conta nem concluir uma assinatura.</li>
                     <li><strong>Os vídeos das aulas</strong> vêm de players de terceiros, que podem usar cookies próprios. Eles só carregam com o seu consentimento.</li>
                 </List>
@@ -240,6 +250,7 @@ export function CookiePolicyPage() {
                     [<Name>token</Name>, 'Mantém você conectado à sua conta.', 'Até você sair ou a sessão expirar.'],
                     [<Name>tdm-cookie-consent</Name>, 'Guarda a sua escolha sobre os cookies opcionais.', 'Até você mudar a escolha ou limpar o navegador.'],
                     [<Name>tdm-checkout-…</Name>, 'Guarda o rascunho do checkout enquanto você assina um portfólio (armazenamento de sessão).', 'Até concluir a assinatura ou fechar a aba.'],
+                    ...(MARKETING_OFFERED ? [[<Name>tdm-pixel-purchase</Name>, 'Só com os cookies de marketing permitidos: guarda o valor do plano escolhido para registrar a compra quando você volta da Stripe (armazenamento de sessão).', 'Até voltar da Stripe ou fechar a aba.']] : []),
                     [<Name>tdm-after-verify</Name>, 'Leva você de volta ao checkout depois de confirmar o e-mail.', 'Apagado quando você volta ao checkout.'],
                     [<Name>theme</Name>, 'Lembra o tema claro ou escuro.', 'Até você limpar o navegador.'],
                     [<Name>mirror:sidebar-rail</Name>, 'Lembra se o menu lateral está recolhido.', 'Até você limpar o navegador.'],
@@ -261,7 +272,27 @@ export function CookiePolicyPage() {
                 ]} />
             </Section>
 
-            <Section n={5} title="Pagamentos">
+            {MARKETING_OFFERED && (
+                <Section n={5} title="Opcionais: marketing (Pixel da Meta)">
+                    <p>
+                        Usamos o Pixel da Meta para saber quantas pessoas chegam pelos nossos anúncios no Facebook e no
+                        Instagram e o que fazem aqui: as páginas visitadas, o portfólio visto, o início do checkout, o e-mail
+                        informado para a simulação (só o fato, não o e-mail), o cadastro e a compra, com o valor do plano. Com
+                        isso medimos e melhoramos as campanhas. A Meta recebe esses eventos com identificadores do navegador e
+                        os trata também como controladora, sob a política dela, inclusive fora do Brasil.
+                    </p>
+                    <p>
+                        Só carrega com o seu consentimento (LGPD, art. 7º, I). Não enviamos o seu nome, e-mail, telefone nem CPF.
+                    </p>
+                    <Table head={['Nome', 'Para que serve', 'Duração']} rows={[
+                        [<Name>_fbp</Name>, 'Identifica o navegador para a Meta ligar as visitas aos anúncios.', '90 dias.'],
+                        [<Name>_fbc</Name>, 'Guarda o clique no anúncio que trouxe você, quando houver.', '90 dias.'],
+                        ['Cookies da Meta', 'Cookies dos domínios da Meta (facebook.com), sob a política dela.', <a href="https://www.facebook.com/privacy/policies/cookies/" target="_blank" rel="noopener noreferrer" className={link}>facebook.com/privacy</a>],
+                    ]} />
+                </Section>
+            )}
+
+            <Section n={MARKETING_OFFERED ? 6 : 5} title="Pagamentos">
                 <p>
                     O pagamento das assinaturas é feito na página da Stripe, fora deste site. Lá, a Stripe usa cookies próprios,
                     necessários para o pagamento e para a prevenção de fraudes, sob a{' '}
@@ -270,7 +301,7 @@ export function CookiePolicyPage() {
                 </p>
             </Section>
 
-            <Section n={6} title="Como mudar a sua escolha">
+            <Section n={MARKETING_OFFERED ? 7 : 6} title="Como mudar a sua escolha">
                 <List>
                     <li>
                         Em <button type="button" onClick={openCookiePreferences} className={link}>Preferências de cookies</button>, também
@@ -284,9 +315,9 @@ export function CookiePolicyPage() {
                 </List>
             </Section>
 
-            <Section n={7} title="Alterações e contato">
+            <Section n={MARKETING_OFFERED ? 8 : 7} title="Alterações e contato">
                 <p>
-                    Se passarmos a usar um novo tipo de cookie opcional, como os de medição de audiência, atualizaremos esta
+                    Se passarmos a usar um novo tipo de cookie opcional, atualizaremos esta
                     política e pediremos o seu consentimento antes de usá-lo. Dúvidas e pedidos sobre os seus dados: <Mail />.
                 </p>
             </Section>
