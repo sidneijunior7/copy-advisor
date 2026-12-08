@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Pencil } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Minus, Pencil, Plus } from 'lucide-react';
 import type { HostingPrice, PortfolioSimulation, SimulationStep } from '../../../api';
 import ColumnChart from '../../../components/charts/ColumnChart';
 import { Badge } from '../../../components/ui/Badge';
@@ -7,7 +7,7 @@ import { formatMonth } from '../../../lib/labels';
 import { formatMoney, hostingPriceLabel, periodLabel as periodName, signedPct } from '../../../lib/money';
 import { riskOf } from '../../../lib/risk';
 import { cn } from '../../../lib/utils';
-import { lotsLabel, perContractFalls, periodWords, planTitle, radioKeys, signedMoney } from './format';
+import { lotsLabel, perContractDetail, perContractFalls, periodWords, planTitle, radioKeys, signedMoney } from './format';
 import { RadioDot, Step, StepCta, StepHeader } from './parts';
 
 // Past this share of the capital, the drop is shown in the warning colour
@@ -50,6 +50,46 @@ function PlanCard({ tier, selected, tabbable, perContract, aboveCapital, recomme
                 {perContract && <span className="block text-xs text-muted-foreground">{perContract}</span>}
             </span>
         </button>
+    );
+}
+
+// A price per contract: how many, with − and +, the price of one and the total. The steps are the quantities in order
+function QuantityPicker({ steps, idx, onChange, capital, recommendedIdx }: {
+    steps: SimulationStep[]; idx: number; onChange: (idx: number) => void; capital: number; recommendedIdx: number;
+}) {
+    const tier = steps[idx];
+    const unit = tier.unit ?? 'contrato';
+    return (
+        <div className="rounded-lg border border-border p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                    <Button type="button" size="icon" variant="outline" aria-label={`Menos um ${unit}`} disabled={idx <= 0} onClick={() => onChange(idx - 1)}>
+                        <Minus />
+                    </Button>
+                    <label className="sr-only" htmlFor="checkout-quantity">{`Quantidade de ${unit}s`}</label>
+                    <select id="checkout-quantity" value={idx} onChange={e => onChange(Number(e.target.value))}
+                        className="h-10 min-w-24 rounded-md border border-border bg-background px-2 text-center text-base font-semibold">
+                        {steps.map((s, i) => <option key={i} value={i}>{lotsLabel(s.lots, s.unit)}</option>)}
+                    </select>
+                    <Button type="button" size="icon" variant="outline" aria-label={`Mais um ${unit}`} disabled={idx >= steps.length - 1} onClick={() => onChange(idx + 1)}>
+                        <Plus />
+                    </Button>
+                </div>
+                <div className="text-right">
+                    <p className="whitespace-nowrap text-base font-bold">
+                        {tier.price == null ? 'Sob consulta' : formatMoney(tier.price, tier.currency)}
+                        {tier.price != null && <span className="text-xs font-normal text-muted-foreground"> /{periodName(tier.days)}</span>}
+                    </p>
+                    {tier.unit_price != null && <p className="text-xs text-muted-foreground">{formatMoney(tier.unit_price, tier.currency)} por {unit}</p>}
+                </div>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+                Capital sugerido {formatMoney(tier.recommended_capital, tier.currency)}
+                {tier.recommended_capital > capital ? <span className="font-medium text-warning"> · pede mais do que o seu capital</span>
+                    : idx === recommendedIdx ? <span className="font-medium text-primary"> · o máximo para o seu capital</span> : null}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Você pode aumentar ou reduzir depois: a redução vale a partir da renovação seguinte.</p>
+        </div>
     );
 }
 
@@ -145,7 +185,8 @@ export default function ContractsStep({ steps, tierIdx, onTier, simulation, curr
     const net = fees == null ? null : Math.round((gross - fees) * 100) / 100;
     const netPct = net != null && capital > 0 ? Math.round((net / capital) * 1000) / 10 : null;
     const feeDetail = tier.price == null ? null : tier.price === 0 ? 'Plano gratuito'
-        : `${formatMoney(tier.price, tier.currency)} /${periodName(tier.days)}${period ? ` por ${period}` : ''}`;
+        : `${perContractDetail(tier) ?? formatMoney(tier.price, tier.currency)} /${periodName(tier.days)}${period ? ` por ${period}` : ''}`;
+    const perContract = tier.per_contract === true;
 
     // The period starts and ends in the middle of a month: those columns are partial, and say so
     const now = new Date();
@@ -163,7 +204,7 @@ export default function ContractsStep({ steps, tierIdx, onTier, simulation, curr
         <Step>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <StepHeader title={<>Sua simulação com {formatMoney(capital, currency)}</>}>
-                    Escolhemos o maior plano que cabe nesse valor. Veja como ele teria ido{period ? ` nos últimos ${period}` : ''},
+                    {perContract ? 'Escolhemos o máximo de contratos que cabe nesse valor.' : 'Escolhemos o maior plano que cabe nesse valor.'} Veja como ele teria ido{period ? ` nos últimos ${period}` : ''},
                     quanto custaria e o que sobraria.
                 </StepHeader>
                 <Button size="sm" variant="outline" className="shrink-0 self-start" onClick={onEditCapital}>
@@ -176,7 +217,12 @@ export default function ContractsStep({ steps, tierIdx, onTier, simulation, curr
                     start={days > 0 ? start : null} period={period} currency={currency} />
             </div>
 
-            <div className="space-y-2">
+            {perContract ? (
+                <div className="space-y-2">
+                    <p className="text-sm font-semibold">{`Quantos ${tier.unit ?? 'contrato'}s`}</p>
+                    <QuantityPicker steps={steps} idx={tierIdx} onChange={onTier} capital={capital} recommendedIdx={recommendedIdx} />
+                </div>
+            ) : <div className="space-y-2">
                 <p className="text-sm font-semibold">Plano</p>
                 <div role="radiogroup" aria-label="Planos" onKeyDown={radioKeys}
                     className={cn('grid grid-cols-1 gap-2.5 pt-1.5', COLS[steps.length] ?? 'sm:grid-cols-3')}>
@@ -186,7 +232,7 @@ export default function ContractsStep({ steps, tierIdx, onTier, simulation, curr
                             perContract={showPerContract && i > 0 && s.price ? `${formatMoney(s.price / s.lots, s.currency)} por ${s.unit ?? 'contrato'}` : null} />
                     ))}
                 </div>
-            </div>
+            </div>}
 
             <div className="rounded-xl bg-secondary/40 p-4 sm:p-6">
                 <p className="text-sm font-semibold">{period ? `Os últimos ${period} com ${lots}` : `Resultado com ${lots}`}</p>
@@ -233,7 +279,7 @@ export default function ContractsStep({ steps, tierIdx, onTier, simulation, curr
             {overCapital && (
                 <p role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-                    Com esse capital, a maior queda histórica seria maior do que o saldo da conta. Escolha um plano menor ou aumente o capital.
+                    Com esse capital, a maior queda histórica seria maior do que o saldo da conta. {perContract ? 'Reduza os contratos' : 'Escolha um plano menor'} ou aumente o capital.
                 </p>
             )}
 

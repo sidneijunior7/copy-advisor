@@ -20,6 +20,10 @@ export const planTitle = (t: SimulationStep) => {
     return count.test(name) && /contrato|lote/i.test(name) ? name : `${lots} (${name})`;
 };
 
+// A per-contract step's price, spelled out: "3 × R$ 29,90"
+export const perContractDetail = (t: SimulationStep) =>
+    t.per_contract && t.unit_price != null && t.quantity ? `${t.quantity} × ${formatMoney(t.unit_price, t.currency)} por ${t.unit ?? 'contrato'}` : null;
+
 // The simulator's period in words: 180 days read as 6 months
 export const periodWords = (days: number) =>
     days % 30 === 0 ? `${days / 30} ${days / 30 === 1 ? 'mês' : 'meses'}` : `${days} dias`;

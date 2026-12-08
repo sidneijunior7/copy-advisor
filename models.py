@@ -169,7 +169,8 @@ class Listing(Base):
 
 class ListingPlan(Base):
     """A plan paid in Stripe (payments.py): a recurring price and the lot limit it buys. Price, currency and period
-    are copied from Stripe when saved. Archived instead of deleted: subscriptions keep pointing at it."""
+    are copied from Stripe when saved. Archived instead of deleted: subscriptions keep pointing at it. A plan per
+    contract is a price per unit of max_lots: the client buys a quantity of them (Subscription.quantity)."""
     __tablename__ = "listing_plans"
     __table_args__ = (UniqueConstraint("stripe_price_id", name="uq_listing_plans_stripe_price"),)
 
@@ -183,6 +184,7 @@ class ListingPlan(Base):
     days = Column(Integer, nullable=False)
     position = Column(Integer, nullable=False, default=0)
     archived = Column(Boolean, nullable=False, default=False)
+    per_contract = Column(Boolean, nullable=False, default=False)
 
     listing = relationship("Listing", back_populates="plans")
 
@@ -211,6 +213,9 @@ class Subscription(Base):
     stripe_cancel_at_period_end = Column(Boolean, nullable=False, default=False) # Cancelled: ends with the period
     wants_hosting = Column(Boolean, nullable=False, default=False) # Chosen in the checkout wizard: cloud hosting
     risk_ack_at = Column(DateTime, nullable=True) # The client confirmed it understands the risk of copying
+    quantity = Column(Integer, nullable=False, default=1) # Units of a per-contract plan; 1 otherwise
+    # A smaller quantity already set in Stripe, charged from the next renewal: the license keeps quantity until then
+    pending_quantity = Column(Integer, nullable=True)
 
     listing = relationship("Listing")
     plan = relationship("ListingPlan")

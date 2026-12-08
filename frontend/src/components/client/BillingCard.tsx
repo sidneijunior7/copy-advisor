@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { CreditCard, RotateCcw, X } from 'lucide-react';
+import { CreditCard, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type Billing, type Subscription } from '../../api';
 import Card from '../Card';
@@ -21,6 +21,14 @@ export default function BillingCard({ billing, onChanged, title = 'Assinatura', 
     const until = billing.period_end ? formatDate(billing.period_end) : null;
     const chosen = billing.plans.find(p => p.id === planId);
     const changing = chosen != null && chosen.id !== billing.plan?.id;
+    // A price per contract: the client changes how many, not the plan
+    const perPlan = billing.plans.find(p => p.per_contract) ?? null;
+    const onPer = perPlan != null && billing.plan?.id === perPlan.id;
+    const scheduled = onPer ? (billing.pending_quantity ?? billing.quantity) : null;
+    const [qty, setQty] = useState<number>(() => scheduled
+        ?? Math.max(1, Math.round((billing.lots ?? perPlan?.max_lots ?? 1) / (perPlan?.max_lots || 1))));
+    const units = (n: number) => `${n.toLocaleString('pt-BR')} contrato${n === 1 ? '' : 's'}`;
+    const perTotal = perPlan ? formatMoney(perPlan.price * qty, perPlan.currency) : '';
 
     const call = async (path: string, body: object, done: string, fallback: string) => {
         setBusy(true);
@@ -51,8 +59,13 @@ export default function BillingCard({ billing, onChanged, title = 'Assinatura', 
             <div className="space-y-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <p className="font-medium">{billing.plan?.name ?? 'Plano'}</p>
-                        {billing.plan && (
+                        <p className="font-medium">{onPer ? units(billing.quantity) : billing.plan?.name ?? 'Plano'}</p>
+                        {billing.plan && onPer && (
+                            <p className="text-xs text-muted-foreground">
+                                {billing.quantity} × {formatMoney(billing.plan.price, billing.plan.currency)} = {formatMoney(billing.plan.price * billing.quantity, billing.plan.currency)} / {periodLabel(billing.plan.days)}
+                            </p>
+                        )}
+                        {billing.plan && !onPer && (
                             <p className="text-xs text-muted-foreground">
                                 {formatMoney(billing.plan.price, billing.plan.currency)} / {periodLabel(billing.plan.days)} · limite de {billing.plan.max_lots.toLocaleString('pt-BR')} lotes por estratégia
                             </p>
@@ -61,8 +74,43 @@ export default function BillingCard({ billing, onChanged, title = 'Assinatura', 
                     <Badge variant={status.variant}>{status.label}</Badge>
                 </div>
                 <p className="text-muted-foreground">{status.text}</p>
+                {onPer && billing.pending_quantity != null && (
+                    <p className="rounded-md border border-border bg-muted/40 p-3 text-xs">
+                        Passa para <strong>{units(billing.pending_quantity)}</strong> em {until ?? 'a próxima renovação'}. Até lá você continua com {units(billing.quantity)}.
+                    </p>
+                )}
 
-                {billing.renewing && !billing.cancel_at_period_end && billing.plans.length > 1 && (
+                {perPlan && billing.renewing && !billing.cancel_at_period_end && (
+                    <div className="space-y-2 border-t border-border pt-4">
+                        <p className="text-sm font-medium">{onPer ? 'Contratos' : 'Mudar para a cobrança por contrato'}</p>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center gap-2">
+                                <Button type="button" size="icon" variant="outline" aria-label="Menos um contrato" disabled={qty <= 1} onClick={() => setQty(q => q - 1)}><Minus /></Button>
+                                <span className="min-w-24 text-center text-base font-semibold" aria-live="polite">{units(qty)}</span>
+                                <Button type="button" size="icon" variant="outline" aria-label="Mais um contrato" disabled={qty >= billing.max_quantity} onClick={() => setQty(q => q + 1)}><Plus /></Button>
+                            </div>
+                            <span className="text-xs text-muted-foreground">{qty} × {formatMoney(perPlan.price, perPlan.currency)} = {perTotal} / {periodLabel(perPlan.days)}</span>
+                        </div>
+                        {(!onPer || qty !== scheduled) && (
+                            <div className="space-y-2">
+                                <p className="text-xs text-muted-foreground">
+                                    {!onPer ? 'A diferença proporcional até ' + (until ?? 'a próxima cobrança') + ' é cobrada ou creditada agora. O limite muda assim que a Stripe confirmar.'
+                                        : qty > billing.quantity ? `A diferença proporcional até ${until ?? 'a próxima cobrança'} é cobrada agora no cartão. O limite sobe assim que a Stripe confirmar.`
+                                            : qty < billing.quantity ? `Vale a partir de ${until ?? 'a próxima renovação'}: até lá você continua com ${units(billing.quantity)}, que já estão pagos.`
+                                                : 'Cancela a redução agendada: você continua com os contratos de hoje.'}
+                                </p>
+                                <Button size="sm" loading={busy} disabled={billing.status === 'past_due'}
+                                    onClick={() => call('plan', { plan_id: perPlan.id, quantity: qty },
+                                        onPer && qty < billing.quantity ? `Redução para ${units(qty)} agendada` : `Agora são ${units(qty)}`,
+                                        'Não foi possível mudar os contratos.')}>
+                                    {onPer && qty === billing.quantity ? 'Manter os contratos de hoje' : onPer && qty < billing.quantity ? `Reduzir para ${units(qty)}` : `Passar para ${units(qty)}`}
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {!perPlan && billing.renewing && !billing.cancel_at_period_end && billing.plans.length > 1 && (
                     <div className="space-y-2 border-t border-border pt-4">
                         <PlanPicker plans={billing.plans} value={planId} onChange={setPlanId} name={`plano-${billing.subscription_id}`} />
                         {changing && (

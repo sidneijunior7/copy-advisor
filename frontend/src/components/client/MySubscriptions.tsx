@@ -61,7 +61,7 @@ export default function MySubscriptions() {
                                 </p>
                                 <p className="text-xs text-muted-foreground">
                                     {s.mt5_login != null && <>Conta {s.mt5_login} · </>}pedido em {formatDate(s.created_at)} ·{' '}
-                                    {s.kind === 'promo' ? 'grátis' : s.plan ? `${s.plan.name}, ${formatMoney(s.plan.price, s.plan.currency)} / ${periodLabel(s.plan.days)}` : priceLabel(s.listing)}
+                                    {s.kind === 'promo' ? 'grátis' : s.plan?.per_contract ? `${s.quantity ?? 1} contrato${(s.quantity ?? 1) === 1 ? '' : 's'}, ${formatMoney(s.plan.price * (s.quantity ?? 1), s.plan.currency)} / ${periodLabel(s.plan.days)}` : s.plan ? `${s.plan.name}, ${formatMoney(s.plan.price, s.plan.currency)} / ${periodLabel(s.plan.days)}` : priceLabel(s.listing)}
                                 </p>
                                 {s.decision_note && <p className="text-xs text-muted-foreground">Trader: {s.decision_note}</p>}
                             </div>

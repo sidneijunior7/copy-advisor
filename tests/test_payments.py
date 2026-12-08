@@ -71,7 +71,11 @@ class FakeStripe:
                 s["pending_update"] = {"subscription_items": params["items"]}
                 return self._dict(s)
             change = params["items"][0]
-            next(i for i in s["items"]["data"] if i["id"] == change["id"])["price"] = {"id": change["price"]}
+            item = next(i for i in s["items"]["data"] if i["id"] == change["id"])
+            if "price" in change:
+                item["price"] = {"id": change["price"]}
+            if "quantity" in change:
+                item["quantity"] = change["quantity"]
         if "cancel_at_period_end" in params:
             s["cancel_at_period_end"] = params["cancel_at_period_end"]
         self.updates.append((sub_id, params))
@@ -109,7 +113,7 @@ class FakeStripe:
         self.subscriptions[sub_id] = {
             "id": sub_id, "customer": "cus_1", "status": "trialing" if trial_end else status, "trial_end": trial_end,
             "cancel_at_period_end": False, "metadata": params["subscription_data"]["metadata"],
-            "items": {"data": [{"id": f"si_{sub_id}_{n}", "price": {"id": line["price"]},
+            "items": {"data": [{"id": f"si_{sub_id}_{n}", "price": {"id": line["price"]}, "quantity": line["quantity"],
                                 "current_period_end": trial_end or now + period_days * DAY}
                                for n, line in enumerate(params["line_items"])]}}
         self.sessions[sid]["status"] = "complete"
@@ -609,3 +613,134 @@ def test_without_the_cloud_the_checkout_has_only_the_plan(client, hosting_on):
     paid_license(client, fake, wants_hosting=False)
     params = fake.sessions[next(reversed(fake.sessions))]["params"]
     assert len(params["line_items"]) == 1 and params["line_items"][0]["price"] != "price_hosting"
+
+
+# --- Per contract: one price per contract, the client buys a quantity ---
+
+def per_contract_listing(client, fake, cents=2990):
+    price = f"price_{uuid.uuid4().hex[:10]}c"
+    fake.prices[price] = monthly(cents)
+    manager_id, mgr = make_manager()
+    portfolio_id, _ = make_portfolio(manager_id, with_strategy=True)
+    assert client.put("/me/profile", headers=mgr, json={"name": "Gestor Teste"}).status_code == 200
+    verified_seller(client, mgr)
+    r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr,
+                   json={**LISTING, "title": f"Por contrato {uuid.uuid4().hex[:6]}", "price": 1, "default_days": 7,
+                         "plans": [{"stripe_price_id": price, "max_lots": 1, "per_contract": True}]})
+    assert r.status_code == 200, r.text
+    assert client.post(f"/portfolios/{portfolio_id}/listing/publish", headers=mgr).status_code == 200
+    return mgr, r.json()
+
+
+def per_contract_license(client, fake, quantity):
+    mgr, listing = per_contract_listing(client, fake)
+    cli, _ = client_headers(client)
+    sub = client.post(f"/api/marketplace/{listing['slug']}/subscribe", headers=cli,
+                      json={"risk_ack": True, "plan_id": listing["plans"][0]["id"], "quantity": quantity}).json()
+    sid = client.post(f"/me/subscriptions/{sub['id']}/checkout", headers=cli).json()["url"].rsplit("/", 1)[1]
+    event = fake.pay(sid)
+    assert send(client, event).status_code == 200
+    [lic] = client.get("/me/licenses", headers=cli).json()["licenses"]
+    return cli, listing, lic, fake.subscriptions[event["data"]["object"]["subscription"]], sid
+
+
+def test_a_per_contract_plan_is_the_only_one_and_the_simulator_counts_contracts(client, fake):
+    mgr, listing = per_contract_listing(client, fake)
+    [plan] = listing["plans"]
+    assert plan["per_contract"] and plan["name"] == "Por contrato" and plan["price"] == 29.9
+    assert listing["price"] == 29.9
+    sim = client.get(f"/api/marketplace/{listing['slug']}/simulation").json()
+    assert len(sim["steps"]) == 100
+    third = sim["steps"][2]
+    assert (third["plan_id"], third["quantity"], third["lots"], third["price"], third["unit_price"]) == (plan["id"], 3, 3, 89.7, 29.9)
+    assert third["recommended_capital"] == 3 * sim["steps"][0]["recommended_capital"]
+
+    small, _ = new_prices(fake)
+    r = client.put(f"/portfolios/{listing['portfolio_id']}/listing", headers=mgr,
+                   json={**LISTING, "plans": [{"stripe_price_id": plan["stripe_price_id"], "max_lots": 1, "per_contract": True},
+                                              {"stripe_price_id": small, "max_lots": 2}]})
+    assert r.status_code == 422
+
+
+def test_the_checkout_charges_the_contracts_chosen(client, fake):
+    cli, listing, lic, s, sid = per_contract_license(client, fake, 3)
+    assert fake.sessions[sid]["params"]["line_items"] == [{"price": listing["plans"][0]["stripe_price_id"], "quantity": 3}]
+    assert lic["max_lots"] == 3
+    assert (lic["billing"]["quantity"], lic["billing"]["lots"], lic["billing"]["pending_quantity"]) == (3, 3, None)
+
+
+def test_more_contracts_are_charged_now_and_fewer_from_the_renewal(client, fake):
+    cli, listing, lic, s, _ = per_contract_license(client, fake, 3)
+    plan_id, sub_id = listing["plans"][0]["id"], lic["billing"]["subscription_id"]
+    url = f"/me/subscriptions/{sub_id}/plan"
+    assert client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 3}).status_code == 409
+
+    fake.decline = True  # The difference is not paid: still 3
+    assert client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 5}).status_code == 402
+    assert mine(client, cli, lic["id"])["max_lots"] == 3
+    fake.decline = False
+    s.pop("pending_update")
+
+    r = client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 5})
+    assert r.status_code == 200 and r.json()["quantity"] == 5
+    _, params = fake.updates[-1]
+    assert params["proration_behavior"] == "always_invoice" and params["items"][0]["quantity"] == 5
+    assert mine(client, cli, lic["id"])["max_lots"] == 5
+
+    # Fewer: Stripe charges 2 from the renewal on, and the license keeps the 5 paid for until then
+    r = client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 2})
+    assert r.status_code == 200 and (r.json()["quantity"], r.json()["pending_quantity"]) == (5, 2)
+    _, params = fake.updates[-1]
+    assert params == {"items": [{"id": f"si_{s['id']}_0", "quantity": 2}], "proration_behavior": "none"}
+    send(client, {"type": "customer.subscription.updated", "data": {"object": s}})  # The same period: still 5
+    after = mine(client, cli, lic["id"])
+    assert after["max_lots"] == 5 and after["billing"]["pending_quantity"] == 2
+
+    # Changed its mind: 5 again, with nothing charged
+    r = client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 5})
+    assert r.status_code == 200 and r.json()["pending_quantity"] is None
+    assert fake.updates[-1][1]["proration_behavior"] == "none" and s["items"]["data"][0]["quantity"] == 5
+
+    # Fewer again, then more while the reduction waits: back to 5 in Stripe first, so the proration counts from there
+    client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 2})
+    r = client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 7})
+    assert r.status_code == 200 and (r.json()["quantity"], r.json()["pending_quantity"]) == (7, None)
+    (_, restore), (_, raise_) = fake.updates[-2:]
+    assert restore["items"][0]["quantity"] == 5 and restore["proration_behavior"] == "none"
+    assert raise_["items"][0]["quantity"] == 7 and raise_["proration_behavior"] == "always_invoice"
+    assert mine(client, cli, lic["id"])["max_lots"] == 7
+
+    # The reduction reaches the license when Stripe charges the next period
+    client.post(url, headers=cli, json={"plan_id": plan_id, "quantity": 4})
+    assert mine(client, cli, lic["id"])["max_lots"] == 7
+    s["items"]["data"][0]["current_period_end"] += 30 * DAY
+    send(client, {"type": "customer.subscription.updated", "data": {"object": s}})
+    after = mine(client, cli, lic["id"])
+    assert after["max_lots"] == 4 and (after["billing"]["quantity"], after["billing"]["pending_quantity"]) == (4, None)
+
+
+def test_a_client_of_the_old_plans_moves_to_the_price_per_contract(client, fake):
+    mgr, listing = stripe_listing(client, fake)
+    cli, _ = client_headers(client)
+    sub = client.post(f"/api/marketplace/{listing['slug']}/subscribe", headers=cli,
+                      json={"risk_ack": True, "plan_id": listing["plans"][1]["id"]}).json()  # 5 lots
+    sid = client.post(f"/me/subscriptions/{sub['id']}/checkout", headers=cli).json()["url"].rsplit("/", 1)[1]
+    assert send(client, fake.pay(sid)).status_code == 200
+    [lic] = client.get("/me/licenses", headers=cli).json()["licenses"]
+
+    # The manager replaces the plans with one per contract: the old ones are archived and keep renewing
+    price = f"price_{uuid.uuid4().hex[:10]}c"
+    fake.prices[price] = monthly(2990)
+    r = client.put(f"/portfolios/{listing['portfolio_id']}/listing", headers=mgr,
+                   json={**LISTING, "plans": [{"stripe_price_id": price, "max_lots": 1, "per_contract": True}]})
+    assert r.status_code == 200, r.text
+    [new] = r.json()["plans"]
+    assert mine(client, cli, lic["id"])["max_lots"] == 5  # Nothing changes for whoever pays the old plan
+
+    r = client.post(f"/me/subscriptions/{lic['billing']['subscription_id']}/plan", headers=cli,
+                    json={"plan_id": new["id"], "quantity": 4})
+    assert r.status_code == 200, r.text
+    _, params = fake.updates[-1]
+    assert params["items"][0]["price"] == price and params["items"][0]["quantity"] == 4
+    after = mine(client, cli, lic["id"])
+    assert after["max_lots"] == 4 and after["billing"]["plan"]["id"] == new["id"]

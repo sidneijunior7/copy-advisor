@@ -23,7 +23,9 @@ export default function CapitalStep({ steps, minCapital, capital, currency, onSu
     const symbol = currency === 'USD' ? 'US$' : 'R$';
 
     // Each plan's suggested capital is a shortcut: one tap and the amount fits that plan
+    // A price per contract has a step per quantity: a few round ones are enough
     const shortcuts = steps
+        .filter(s => !s.per_contract || [1, 2, 3, 5, 10].includes(s.quantity ?? 0))
         .map(s => ({ capital: Math.round(s.recommended_capital), label: lotsLabel(s.lots, s.unit) }))
         .filter((s, i, all) => s.capital > 0 && all.findIndex(o => o.capital === s.capital) === i);
 

@@ -1286,7 +1286,9 @@ def billing_view(sub: Optional[models.Subscription]) -> Optional[dict]:
     if sub is None: return None
     return {"subscription_id": sub.id, "status": sub.stripe_status, "renewing": sub.stripe_status in payments.RENEWING,
             "cancel_at_period_end": bool(sub.stripe_cancel_at_period_end), "period_end": sub.stripe_period_end,
-            "plan": marketplace.plan_out(sub.plan, public=True),
+            "plan": marketplace.plan_out(sub.plan, public=True), "quantity": sub.quantity or 1,
+            "pending_quantity": sub.pending_quantity, "lots": marketplace.lots_of(sub),
+            "max_quantity": marketplace.MAX_CONTRACTS,
             "plans": [marketplace.plan_out(p, public=True) for p in marketplace.active_plans(sub.listing)]}
 
 class PauseIn(BaseModel):
@@ -2049,8 +2051,9 @@ def subscribe(slug: str, data: marketplace.SubscriptionIn, current_user: models.
                                                    models.Subscription.status == "pending")
     same = pending.filter(models.Subscription.listing_id == listing.id,
                           models.Subscription.mt5_login == data.mt5_login).first()
+    quantity = marketplace.quantity_for(plan, data.quantity)
     if same is not None and plan is not None:
-        same.plan = plan  # Back from an abandoned Checkout: pay that one, maybe on another plan
+        same.plan, same.quantity = plan, quantity  # Back from an abandoned Checkout: pay that one, maybe on another plan
         same.wants_hosting = bool(data.wants_hosting)
         same.risk_ack_at = now
         marketplace.convert_leads(db, current_user.email, listing.id, now)
@@ -2069,7 +2072,7 @@ def subscribe(slug: str, data: marketplace.SubscriptionIn, current_user: models.
         raise HTTPException(status_code=429, detail="Pedidos demais hoje. Tente de novo amanhã ou fale com o trader")
     subscribe_limiter.fail(f"subscribe:{current_user.id}")
     sub = models.Subscription(listing_id=listing.id, client_user_id=current_user.id, mt5_login=data.mt5_login,
-                              kind="renewal" if existing is not None else "new", plan=plan,
+                              kind="renewal" if existing is not None else "new", plan=plan, quantity=quantity,
                               wants_hosting=bool(data.wants_hosting), risk_ack_at=now,
                               note=(data.note or "").strip() or None, created_at=now)
     db.add(sub)
@@ -2146,6 +2149,7 @@ def redeem_promo(slug: str, data: promos.RedeemIn, request: Request, current_use
 
 class RenewIn(BaseModel):
     plan_id: Optional[int] = None  # Default: the plan the license had, if it is still sold
+    quantity: Optional[int] = Field(default=None, ge=1, le=marketplace.MAX_CONTRACTS)  # Default: the license's lots
 
 @app.post("/me/licenses/{license_id}/renew")
 def renew_my_license(license_id: int, data: Optional[RenewIn] = None, current_user: models.User = Depends(get_current_user),
@@ -2164,8 +2168,14 @@ def renew_my_license(license_id: int, data: Optional[RenewIn] = None, current_us
     plans = marketplace.active_plans(listing)
     if plan_id is None and len(plans) == 1:  # A license from a launch code had no plan: the only one there is
         plan_id = plans[0].id
+    plan = next((p for p in plans if p.id == plan_id), None)
+    quantity = data.quantity if data and data.quantity else None
+    if quantity is None and plan is not None and plan.per_contract:  # The contracts the license copies now
+        quantity = max(1, round((lic.max_lots or plan.max_lots) / plan.max_lots))
     # The same copy going on, not a new decision to copy: the checkout asked about the risk when it began
-    return subscribe(listing.slug, marketplace.SubscriptionIn(mt5_login=lic.client_mt5_login, plan_id=plan_id, risk_ack=True),
+    return subscribe(listing.slug, marketplace.SubscriptionIn(mt5_login=lic.client_mt5_login, plan_id=plan_id,
+                                                              quantity=min(quantity or 1, marketplace.MAX_CONTRACTS),
+                                                              risk_ack=True),
                      current_user, db)
 
 @app.post("/me/subscriptions/{subscription_id}/checkout")
@@ -2208,25 +2218,29 @@ def paid_subscription(subscription_id: int, user: models.User, db: Session) -> m
 
 class PlanChange(BaseModel):
     plan_id: int
+    quantity: Optional[int] = Field(default=None, ge=1, le=marketplace.MAX_CONTRACTS)  # Of a per-contract plan
 
 @app.post("/me/subscriptions/{subscription_id}/plan")
 def change_my_plan(subscription_id: int, data: PlanChange, current_user: models.User = Depends(get_current_user),
                    db: Session = Depends(get_db)):
-    """Another plan of the same listing. The prorated difference is charged (or credited) now, and the license's
-    lot limit follows once Stripe takes it."""
+    """Another plan of the same listing, or another number of contracts of a per-contract one. More is charged now,
+    prorated, and the license's lot limit follows once Stripe takes it; fewer contracts start with the next renewal."""
     sub = paid_subscription(subscription_id, current_user, db)
     plan = next((p for p in marketplace.active_plans(sub.listing) if p.id == data.plan_id), None)
     if plan is None: raise HTTPException(status_code=422, detail="Escolha um dos planos do portfólio")
-    if plan.id == sub.plan_id: raise HTTPException(status_code=409, detail="Este já é o seu plano")
+    quantity = marketplace.quantity_for(plan, data.quantity if data.quantity else
+                                        (sub.quantity if plan.id == sub.plan_id else None))
+    if plan.id == sub.plan_id and quantity == (sub.pending_quantity or sub.quantity or 1):
+        raise HTTPException(status_code=409, detail="Este já é o seu plano")
     if sub.stripe_status == "past_due":
         raise HTTPException(status_code=409, detail="A última cobrança falhou: atualize o cartão em Pagamentos antes de trocar de plano")
     try:
-        payments.change_plan(db, sub, plan, datetime.datetime.utcnow())
+        payments.change_plan(db, sub, plan, quantity, datetime.datetime.utcnow())
     except payments.PaymentError as e:
         db.commit()  # What Stripe did say is kept
         raise HTTPException(status_code=e.status, detail=str(e))
     db.commit()
-    logger.info(f"Subscription {sub.id}: client {current_user.id} moved to plan {sub.plan_id}")
+    logger.info(f"Subscription {sub.id}: client {current_user.id} moved to plan {sub.plan_id} x{quantity}")
     notify_hub()
     return marketplace.subscription_out(sub, for_manager=False)
 

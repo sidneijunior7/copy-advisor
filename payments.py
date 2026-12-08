@@ -3,9 +3,11 @@ Payments through Stripe, on the platform's own account (paying each manager dire
 
 A listing sells plans: each one a recurring Stripe price and the lot limit it buys. A subscription request for a plan
 opens a Stripe Checkout, and the webhook approves the request once Stripe says the subscription is paid
-(marketplace.approve). Each renewal Stripe collects extends the license to the paid period's end plus GRACE; a failed
+(marketplace.approve). A plan can instead be a price per contract: the listing's only plan, of which the client buys a
+quantity (the subscription item's quantity in Stripe), and the limit is its lots times the quantity. Each renewal Stripe collects extends the license to the paid period's end plus GRACE; a failed
 renewal changes nothing, the license just runs out. In the Mirror the client changes the plan (the difference is
-charged or credited at once, prorated) and cancels or resumes the renewal; the card and the invoices are on Stripe's
+charged or credited at once, prorated), raises the contracts (charged at once, prorated) or lowers them (from the next
+renewal, the license keeping the contracts paid for until then), and cancels or resumes the renewal; the card and the invoices are on Stripe's
 portal. Listings without plans keep the manager's checkout link and the approval by hand.
 
 Hosting the client's terminal (hosting.py) is charged at the platform's single hosting price, in one of two ways:
@@ -100,6 +102,8 @@ def save_plans(db: Session, listing: models.Listing, plans: List["marketplace.Pl
     ids = [p.stripe_price_id for p in plans]
     if len(set(ids)) != len(ids):
         raise PaymentError("O mesmo preço aparece em dois planos", 422)
+    if len(plans) > 1 and any(p.per_contract for p in plans):
+        raise PaymentError("O plano por contrato precisa ser o único do portfólio", 422)
     if plans and not enabled():
         raise PaymentError("O pagamento pela Stripe ainda não foi configurado no servidor", 409)
     taken = ids and (db.query(models.ListingPlan.stripe_price_id)  # The listing is flushed: it has its id
@@ -115,8 +119,9 @@ def save_plans(db: Session, listing: models.Listing, plans: List["marketplace.Pl
         if plan is None:
             plan = models.ListingPlan(stripe_price_id=data.stripe_price_id)
             listing.plans.append(plan)
-        plan.name = t["nickname"][:80] or lots_label(data.max_lots)
+        plan.name = t["nickname"][:80] or ("Por contrato" if data.per_contract else lots_label(data.max_lots))
         plan.max_lots, plan.price, plan.currency, plan.days = data.max_lots, t["price"], t["currency"], t["days"]
+        plan.per_contract = data.per_contract
         plan.position, plan.archived = position, False
     for plan in existing.values():
         plan.archived = True
@@ -170,7 +175,7 @@ def checkout(db: Session, sub: models.Subscription, now: datetime.datetime) -> s
     lic = _license_of(db, sub)
     if sub.kind == "renewal" and lic is not None and lic.expires_at is not None and lic.expires_at > now + MIN_TRIAL:
         subscription_data["trial_end"] = int(lic.expires_at.replace(tzinfo=datetime.timezone.utc).timestamp())
-    line_items = [{"price": sub.plan.stripe_price_id, "quantity": 1}]
+    line_items = [{"price": sub.plan.stripe_price_id, "quantity": marketplace.quantity_for(sub.plan, sub.quantity)}]
     if _bundles_hosting(db, sub, lic):
         line_items.append({"price": hosting_price(), "quantity": 1})
     params = {
@@ -221,13 +226,29 @@ def _update(sub: models.Subscription, params: dict) -> dict:
         raise _unavailable(f"update of {sub.stripe_subscription_id}", e)
 
 
-def change_plan(db: Session, sub: models.Subscription, plan: models.ListingPlan, now: datetime.datetime) -> models.Subscription:
-    """The client's new plan. The difference is charged (or credited) now, prorated; the plan, and the lot limit with
-    it, only change once the charge goes through."""
+def change_plan(db: Session, sub: models.Subscription, plan: models.ListingPlan, quantity: int,
+                now: datetime.datetime) -> models.Subscription:
+    """The client's new plan or number of contracts. Fewer contracts of the same plan are charged from the next
+    renewal: Stripe has the new quantity at once, without proration, and the license keeps the contracts already paid
+    for until the period ends (sync). Anything else is charged (or credited) now, prorated, and the plan and the lot
+    limit only change once the charge goes through."""
+    quantity = marketplace.quantity_for(plan, quantity)
     item = _plan_item(_subscription(sub.stripe_subscription_id))
     if item is None:
         raise PaymentError("Assinatura sem item na Stripe: fale com o suporte")
-    updated = _update(sub, {"items": [{"id": item["id"], "price": plan.stripe_price_id}],
+    current = sub.quantity or 1
+    if plan.id == sub.plan_id and quantity <= current:
+        # Fewer contracts from the renewal on, or the same number again: a reduction asked before is called off
+        sub.pending_quantity = quantity if quantity < current else None
+        db.flush()  # sync reads the row again from the database
+        sync(db, _update(sub, {"items": [{"id": item["id"], "quantity": quantity}], "proration_behavior": "none"}), now)
+        return sub
+    if sub.pending_quantity is not None:
+        # Stripe has the reduction already: back to what was paid for, so the proration counts from there
+        sub.pending_quantity = None
+        db.flush()
+        _update(sub, {"items": [{"id": item["id"], "quantity": current}], "proration_behavior": "none"})
+    updated = _update(sub, {"items": [{"id": item["id"], "price": plan.stripe_price_id, "quantity": quantity}],
                             "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
     sync(db, updated, now)
     if updated.get("pending_update"):
@@ -281,6 +302,19 @@ def _plan_of(db: Session, sub: models.Subscription, s: dict) -> Optional[models.
                                                 models.ListingPlan.stripe_price_id == price_id).first())
 
 
+def _quantity(sub: models.Subscription, s: dict, until: datetime.datetime,
+              previous_end: Optional[datetime.datetime]) -> int:
+    """The contracts the license gets: the plan item's quantity in Stripe, except a reduction the client asked
+    (pending_quantity), which waits until Stripe has charged a new period."""
+    item = _plan_item(s)
+    quantity = max(1, int((item or {}).get("quantity") or 1))
+    if sub.pending_quantity is not None:
+        if quantity == sub.pending_quantity and previous_end is not None and until <= previous_end:
+            return sub.quantity or 1
+        sub.pending_quantity = None
+    return quantity
+
+
 def sync(db: Session, s: dict, now: datetime.datetime) -> Tuple[Optional[models.Subscription], bool]:
     """Brings the request and its license in line with a Stripe subscription. Idempotent: Stripe sends an event more
     than once and in any order. Returns the request and whether this call approved it."""
@@ -312,13 +346,14 @@ def sync(db: Session, s: dict, now: datetime.datetime) -> Tuple[Optional[models.
     until = paid_until(s) if s.get("status") in PAID else None
     if until is None:
         return sub, False
-    sub.stripe_period_end = until
+    previous_end, sub.stripe_period_end = sub.stripe_period_end, until
     plan = _plan_of(db, sub, s)
-    if plan is not None and plan.id != sub.plan_id:
-        logger.info(f"Subscription {sub.id}: plan {sub.plan_id} -> {plan.id} ({plan.max_lots} lots)")
-        sub.plan = plan
+    quantity = _quantity(sub, s, until, previous_end)
+    if plan is not None and (plan.id != sub.plan_id or quantity != (sub.quantity or 1)):
+        logger.info(f"Subscription {sub.id}: plan {sub.plan_id} x{sub.quantity} -> {plan.id} x{quantity}")
+        sub.plan, sub.quantity = plan, quantity
         if sub.license is not None:
-            sub.license.max_lots = plan.max_lots
+            sub.license.max_lots = marketplace.lots_of(sub)
     target = until + GRACE
     if sub.status in ("pending", "cancelled"):  # Cancelled here after paying there: the money decides
         lic = marketplace.approve(db, sub, marketplace.Decision(), now)

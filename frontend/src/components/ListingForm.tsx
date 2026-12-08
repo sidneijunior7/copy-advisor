@@ -15,7 +15,7 @@ type ListingFormData = {
     price: string;
     currency: Listing['currency'];
     checkout_url: string;
-    plans: { stripe_price_id: string; max_lots: string }[];
+    plans: { stripe_price_id: string; max_lots: string; per_contract: boolean }[];
     default_days: string;
     default_max_lots: string;
     min_capital: string;
@@ -43,7 +43,7 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
             price: listing?.price != null ? String(listing.price) : '',
             currency: listing?.currency ?? 'BRL',
             checkout_url: listing?.checkout_url ?? '',
-            plans: (listing?.plans ?? []).map(p => ({ stripe_price_id: p.stripe_price_id ?? '', max_lots: String(p.max_lots) })),
+            plans: (listing?.plans ?? []).map(p => ({ stripe_price_id: p.stripe_price_id ?? '', max_lots: String(p.max_lots), per_contract: p.per_contract })),
             default_days: String(listing?.default_days ?? 30),
             default_max_lots: String(listing?.default_max_lots ?? 1),
             min_capital: listing?.min_capital != null ? String(listing.min_capital) : '',
@@ -53,7 +53,9 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
     });
 
     const plans = useFieldArray({ control, name: 'plans' });
-    const fromStripe = (useWatch({ control, name: 'plans' }) ?? []).length > 0; // Price, currency and period come from the plans
+    const watchedPlans = useWatch({ control, name: 'plans' }) ?? [];
+    const fromStripe = watchedPlans.length > 0; // Price, currency and period come from the plans
+    const perContract = watchedPlans.some(p => p?.per_contract); // A price per contract is the only plan
 
     const save = async (data: ListingFormData) => {
         try {
@@ -66,7 +68,7 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
                 price: data.price === '' ? null : parseFloat(data.price),
                 currency: data.currency,
                 checkout_url: data.checkout_url.trim() || null,
-                plans: data.plans.map(p => ({ stripe_price_id: p.stripe_price_id.trim(), max_lots: parseFloat(p.max_lots) })),
+                plans: data.plans.map(p => ({ stripe_price_id: p.stripe_price_id.trim(), max_lots: parseFloat(p.max_lots), per_contract: p.per_contract })),
                 default_days: parseInt(data.default_days),
                 default_max_lots: parseFloat(data.default_max_lots),
                 min_capital: data.min_capital === '' ? null : parseFloat(data.min_capital),
@@ -132,6 +134,8 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
                 <p className="text-xs text-muted-foreground">
                     Cada plano é o price ID de um preço recorrente (price_...) e o limite de lotes que ele compra, por estratégia do portfólio. O cliente escolhe o plano, paga no cartão,
                     a licença sai sozinha e renova a cada cobrança. Valor, moeda e período vêm da Stripe; o nome, do apelido do preço.
+                    Marque &quot;Preço por contrato&quot; para cobrar o valor da Stripe por contrato: o cliente escolhe quantos (até 100), aumenta na hora
+                    e reduz a partir da renovação seguinte. Nesse caso ele é o único plano, e &quot;Lotes&quot; é o tamanho de um contrato.
                 </p>
                 {plans.fields.map((f, i) => (
                     <div key={f.id} className="grid grid-cols-[1fr_8rem_auto] items-start gap-2">
@@ -146,10 +150,17 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
                         <Button type="button" size="sm" variant="ghost" className="mt-7" onClick={() => plans.remove(i)} aria-label={`Remover o plano ${i + 1}`}>
                             <Trash2 />
                         </Button>
+                        <label className="col-span-3 -mt-1 flex items-center gap-2 text-sm">
+                            <input type="checkbox" {...register(`plans.${i}.per_contract`, {
+                                validate: v => !v || watchedPlans.length === 1 || 'O preço por contrato precisa ser o único plano',
+                            })} />
+                            Preço por contrato
+                            {errors.plans?.[i]?.per_contract?.message && <span className="text-xs text-destructive">{errors.plans[i]?.per_contract?.message}</span>}
+                        </label>
                     </div>
                 ))}
-                {plans.fields.length < 6 && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => plans.append({ stripe_price_id: '', max_lots: '1' })}>
+                {plans.fields.length < 6 && !perContract && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => plans.append({ stripe_price_id: '', max_lots: '1', per_contract: false })}>
                         <Plus /> Adicionar plano
                     </Button>
                 )}

@@ -39,11 +39,13 @@ SLUG = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 
 
 MAX_PLANS = 6
+MAX_CONTRACTS = 100  # The most units a client buys of a per-contract plan
 
 
 class PlanIn(BaseModel):
     stripe_price_id: str = Field(max_length=64, pattern=r"^price_[A-Za-z0-9]+$")
-    max_lots: float = Field(gt=0, le=1000)
+    max_lots: float = Field(gt=0, le=1000)  # Per contract: the lots of one unit
+    per_contract: bool = False  # The price is per unit of max_lots, and the client chooses how many
 
 
 class ListingIn(BaseModel):
@@ -74,6 +76,7 @@ class BrokerIn(BaseModel):
 class SubscriptionIn(BrokerIn):
     mt5_login: Optional[int] = Field(default=None, gt=0, le=10**12)  # None: connected on the license afterwards
     plan_id: Optional[int] = None  # Required when the listing has plans
+    quantity: int = Field(default=1, ge=1, le=MAX_CONTRACTS)  # Units of a per-contract plan; ignored otherwise
     note: Optional[str] = Field(default=None, max_length=500)
     wants_hosting: bool = False
     risk_ack: bool = False  # Required: the client read that copying can lose money
@@ -235,11 +238,22 @@ def pay_online(listing: models.Listing) -> bool:
     return bool(active_plans(listing)) and bool(os.getenv("STRIPE_SECRET_KEY"))
 
 
+def quantity_for(plan: Optional[models.ListingPlan], quantity: Optional[int]) -> int:
+    """The units a subscription buys: what the client chose of a per-contract plan, one of any other."""
+    return max(1, min(int(quantity or 1), MAX_CONTRACTS)) if plan is not None and plan.per_contract else 1
+
+
+def lots_of(sub: models.Subscription) -> Optional[float]:
+    """The lot limit a subscription pays for."""
+    return None if sub.plan is None else round(sub.plan.max_lots * (sub.quantity or 1), 4)
+
+
 def plan_out(plan: Optional[models.ListingPlan], public: bool = False) -> Optional[dict]:
     if plan is None:
         return None
     out = {"id": plan.id, "name": plan.name, "max_lots": plan.max_lots, "price": plan.price,
-           "currency": plan.currency, "days": plan.days, "archived": bool(plan.archived)}
+           "currency": plan.currency, "days": plan.days, "archived": bool(plan.archived),
+           "per_contract": bool(plan.per_contract)}
     return out if public else out | {"stripe_price_id": plan.stripe_price_id}
 
 
@@ -332,7 +346,24 @@ def public_simulation(db: Session, listing: models.Listing, days: int, now: date
                               models.Subscription.stripe_subscription_id.isnot(None))
                       .group_by(models.Subscription.plan_id).all()) if plans else {}
         popular = max(counts, key=counts.get) if counts and max(counts.values()) >= POPULAR_MIN else None
-        if plans:
+        if plans and plans[0].per_contract:
+            # One step per quantity: the checkout moves through them, and a reminder's link names the contracts
+            p = plans[0]
+            steps = [{
+                "plan_id": p.id,
+                "name": lots_label_short(p.max_lots * q),
+                "lots": round(p.max_lots * q, 4),
+                "quantity": q,
+                "per_contract": True,
+                "unit_price": p.price,
+                "price": round(p.price * q, 2),
+                "currency": p.currency,
+                "days": p.days,
+                "recommended_capital": round(unit_capital * p.max_lots * q, 2),
+                "simulated_profit": round(s["net"] * p.max_lots * q, 2),
+                "max_drawdown": round(s["max_drawdown"] * p.max_lots * q, 2),
+            } for q in range(1, MAX_CONTRACTS + 1)]
+        elif plans:
             steps = [{
                 "plan_id": p.id,
                 "name": p.name,
@@ -349,7 +380,7 @@ def public_simulation(db: Session, listing: models.Listing, days: int, now: date
             tiers = sorted({base_lots, 1.0, 2.0, 3.0, 5.0, 10.0})
             steps = [{
                 "plan_id": None,
-                "name": f"{lots:g}".replace(".", ",") + (" contrato" if lots == 1 else " contratos"),
+                "name": lots_label_short(lots),
                 "lots": lots,
                 "price": listing.price,
                 "currency": listing.currency or "BRL",
@@ -372,6 +403,10 @@ def public_simulation(db: Session, listing: models.Listing, days: int, now: date
             "steps": steps,
         }
     return _cached(("simulation", listing.id, days), compute)
+
+
+def lots_label_short(lots: float) -> str:
+    return f"{lots:g}".replace(".", ",") + (" contrato" if lots == 1 else " contratos")
 
 
 def clear_cache():
@@ -419,6 +454,7 @@ def subscription_out(s: models.Subscription, for_manager: bool) -> dict:
         "mt5_login": s.mt5_login, "kind": s.kind, "status": s.status, "note": s.note,
         "decision_note": s.decision_note, "license_id": s.license_id, "created_at": s.created_at,
         "decided_at": s.decided_at, "plan": plan_out(s.plan, public=True),
+        "quantity": s.quantity or 1, "pending_quantity": s.pending_quantity, "lots": lots_of(s),
         "paid_online": s.stripe_subscription_id is not None, "stripe_status": s.stripe_status,
         "stripe_period_end": s.stripe_period_end, "stripe_cancel_at_period_end": bool(s.stripe_cancel_at_period_end),
         "wants_hosting": bool(s.wants_hosting),
@@ -433,7 +469,7 @@ def approve(db: Session, sub: models.Subscription, decision: Decision, now: date
     now, if already expired). Either way it ends up active and linked to the client."""
     listing = sub.listing
     days = decision.days or listing.default_days or 30
-    max_lots = decision.max_lots or (sub.plan.max_lots if sub.plan else None) or listing.default_max_lots or 1.0
+    max_lots = decision.max_lots or lots_of(sub) or listing.default_max_lots or 1.0
     # Without an account yet the license is always new: the client connects it afterwards (connect_account)
     # A request approved before keeps its license: approving it again never makes a second one
     lic = db.get(models.License, sub.license_id) if sub.license_id is not None else None

@@ -77,17 +77,20 @@ function buildFallbackSteps(listing: PublicListing): SimulationStep[] {
     const unitCap = baseCap / (baseLots || 1);
     const unitNet = listing.stats.per_lot ?? (listing.stats.net / (baseLots || 1));
     const unitDd = Math.round((unitCap * (listing.stats.max_drawdown_pct ?? 10)) / 100);
-    const step = (lots: number, p?: (typeof plans)[number]): SimulationStep => ({
+    const step = (lots: number, p?: (typeof plans)[number], quantity?: number): SimulationStep => ({
         plan_id: p?.id ?? null,
-        name: p?.name ?? `${lots} ${lots === 1 ? 'contrato' : 'contratos'}`,
+        name: p && !quantity ? p.name : `${lots} ${lots === 1 ? 'contrato' : 'contratos'}`,
         lots,
-        price: p ? p.price : listing.price,
+        ...(quantity && p ? { quantity, per_contract: true, unit_price: p.price } : {}),
+        price: p ? Math.round(p.price * (quantity ?? 1) * 100) / 100 : listing.price,
         currency: p?.currency ?? listing.currency,
         days: p?.days ?? listing.default_days,
         recommended_capital: Math.round(unitCap * lots),
         simulated_profit: Math.round(unitNet * lots * 100) / 100,
         max_drawdown: Math.round(unitDd * lots * 100) / 100,
     });
+    // A price per contract: one step per quantity, as the simulation sends
+    if (plans[0]?.per_contract) return Array.from({ length: 100 }, (_, i) => step(Math.round(plans[0].max_lots * (i + 1) * 1e4) / 1e4, plans[0], i + 1));
     return plans.length > 0 ? plans.map(p => step(p.max_lots, p)) : [1, 2, 3, 5, 10].map(lots => step(lots));
 }
 
@@ -391,6 +394,7 @@ export default function CheckoutPage() {
         try {
             const payload: Record<string, unknown> = { wants_hosting: hostingOffered ? wantsHosting === true : false, risk_ack: true };
             if (listing.pay_online && tier.plan_id != null) payload.plan_id = tier.plan_id;
+            if (listing.pay_online && tier.per_contract && tier.quantity) payload.quantity = tier.quantity;
             track('checkout_submit', { ...base, pay_online: listing.pay_online, plan_id: tier.plan_id, lots: tier.lots, wants_hosting: payload.wants_hosting as boolean });
             const res = await api.post<Subscription>(`/api/marketplace/${listing.slug}/subscribe`, payload);
             sessionStorage.removeItem(storageKey(slug));

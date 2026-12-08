@@ -8,7 +8,7 @@ import SellerInfo from '../../../components/market/SellerInfo';
 import { Input } from '../../../components/ui/Field';
 import { formatMoney, hostingPriceLabel } from '../../../lib/money';
 import { cn } from '../../../lib/utils';
-import { CLOUD_BILLED_APART, CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, planTitle, tierPriceText } from './format';
+import { CLOUD_BILLED_APART, CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, planTitle, tierPriceText, perContractDetail } from './format';
 import { Step, StepCta, StepHeader } from './parts';
 
 const RISK_TEXT = 'Entendo que operar envolve risco de perda, que resultados passados não garantem resultados futuros '
@@ -109,7 +109,7 @@ export function PaySummary(p: SummaryProps) {
 
             <div className="divide-y divide-border border-y border-border">
                 <Row label="Plano" value={planTitle(tier)}
-                    detail={`Capital sugerido: ${formatMoney(tier.recommended_capital, tier.currency)}`}
+                    detail={`${perContractDetail(tier) ? `${perContractDetail(tier)}. ` : ''}Capital sugerido: ${formatMoney(tier.recommended_capital, tier.currency)}`}
                     aside={tierPriceText(tier, periodLabel)} onEdit={() => p.onEdit('contracts')} />
                 {offered && wantsHosting != null && (
                     <Row label="Onde a cópia roda"

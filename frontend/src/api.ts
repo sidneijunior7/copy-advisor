@@ -276,6 +276,7 @@ export type Plan = {
     currency: string;
     days: number;
     archived: boolean;
+    per_contract: boolean; // The price is per contract (max_lots each): the client chooses how many
     stripe_price_id?: string; // Only for the listing's manager
 };
 
@@ -287,6 +288,10 @@ export type Billing = {
     cancel_at_period_end: boolean;
     period_end: string | null;
     plan: Plan | null;
+    quantity: number; // Contracts of a per-contract plan; 1 otherwise
+    pending_quantity: number | null; // Fewer contracts asked, charged and applied from the next renewal
+    lots: number | null; // The lot limit paid for
+    max_quantity: number;
     plans: Plan[];
 };
 
@@ -522,6 +527,9 @@ export type SimulationStep = {
     simulated_profit: number;
     max_drawdown: number;
     popular?: boolean; // The plan most clients paid for, once enough did
+    quantity?: number; // A per-contract plan: the contracts of this step
+    per_contract?: boolean;
+    unit_price?: number; // A per-contract plan: the price of one contract
     unit?: 'contrato' | 'lote'; // Set by the checkout: B3 trades contracts, the other markets lots
 };
 
@@ -604,6 +612,9 @@ export type Subscription = {
     created_at: string;
     decided_at: string | null;
     plan: Plan | null;
+    quantity?: number; // Contracts of a per-contract plan
+    pending_quantity?: number | null; // Fewer contracts from the next renewal
+    lots?: number | null; // The lot limit paid for
     paid_online: boolean;
     stripe_status: string | null;
     stripe_period_end: string | null;

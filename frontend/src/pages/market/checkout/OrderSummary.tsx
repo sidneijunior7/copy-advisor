@@ -4,7 +4,7 @@ import type { PublicListing, SimulationStep } from '../../../api';
 import { formatMoney, hostingPriceLabel } from '../../../lib/money';
 import SellerInfo from '../../../components/market/SellerInfo';
 import { cn } from '../../../lib/utils';
-import { CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, initials, planTitle, tierPriceText } from './format';
+import { CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, initials, planTitle, tierPriceText, perContractDetail } from './format';
 
 export type OrderProps = {
     listing: PublicListing;
@@ -55,7 +55,7 @@ function OrderBody({ listing, tier, promo, code, wantsHosting, periodLabel, copi
                 ) : (
                     <>
                         <Line label={planTitle(tier)} value={tierPriceText(tier, periodLabel)}
-                            detail={`Capital sugerido: ${formatMoney(tier.recommended_capital, tier.currency)}`} />
+                            detail={`${perContractDetail(tier) ? `${perContractDetail(tier)}. ` : ''}Capital sugerido: ${formatMoney(tier.recommended_capital, tier.currency)}`} />
                         {offered && wantsHosting == null && <Line muted label="Onde roda" value="a escolher" />}
                         {offered && wantsHosting != null && (
                             <Line icon={cloud ? <Cloud className="size-3.5 text-primary" /> : <Monitor className="size-3.5 text-muted-foreground" />}

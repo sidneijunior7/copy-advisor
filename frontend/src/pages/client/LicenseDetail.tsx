@@ -19,6 +19,7 @@ import { Button } from '../../components/ui/Button';
 import { copyState, needsSetup, onFreeDays, validityLabel } from '../../lib/clientLicense';
 import { SIZING_LABELS, SLTP_LABELS } from '../../lib/labels';
 import { openCheckout } from '../../lib/stripe';
+import { formatMoney, periodLabel } from '../../lib/money';
 import { apiError, cn, formatDate, parseUtc } from '../../lib/utils';
 
 const POLL_MS = 15_000;
@@ -212,6 +213,17 @@ export default function LicenseDetail() {
                                 ) : (
                                     <>
                                         {choosePlan && <PlanPicker plans={license.renew_plans} value={plan} onChange={setPlanId} name={`renovar-${license.id}`} />}
+                                        {(() => {
+                                            const per = license.renew_plans.find(p => p.id === plan && p.per_contract);
+                                            if (!per) return null;
+                                            const n = Math.max(1, Math.round(license.max_lots / per.max_lots));
+                                            return (
+                                                <p className="text-sm text-muted-foreground">
+                                                    {n} contrato{n === 1 ? '' : 's'} × {formatMoney(per.price, per.currency)} = {formatMoney(per.price * n, per.currency)} / {periodLabel(per.days)}.
+                                                    Depois de assinar, você muda a quantidade aqui mesmo.
+                                                </p>
+                                            );
+                                        })()}
                                         {free && license.expires_at && (
                                             <p className="text-sm text-muted-foreground">
                                                 {chargesAtEnd
