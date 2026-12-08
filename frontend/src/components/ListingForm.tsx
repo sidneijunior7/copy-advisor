@@ -134,8 +134,10 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
                 <p className="text-xs text-muted-foreground">
                     Cada plano é o price ID de um preço recorrente (price_...) e o limite de lotes que ele compra, por estratégia do portfólio. O cliente escolhe o plano, paga no cartão,
                     a licença sai sozinha e renova a cada cobrança. Valor, moeda e período vêm da Stripe; o nome, do apelido do preço.
-                    Marque &quot;Preço por contrato&quot; para cobrar o valor da Stripe por contrato: o cliente escolhe quantos (até 100), aumenta na hora
-                    e reduz a partir da renovação seguinte. Nesse caso ele é o único plano, e &quot;Lotes&quot; é o tamanho de um contrato.
+                    Marque &quot;Preço por unidade do portfólio&quot; para vender o portfólio inteiro como unidade: 1× copia o lote da sua conta
+                    Master vezes o fator de cada estratégia no portfólio, 2× o dobro, e assim por diante (até 100×). O cliente aumenta na hora e reduz a partir da renovação
+                    seguinte. Nesse caso ele é o único plano, &quot;Lotes&quot; é o maior lote de uma estratégia em 1× (com 3, 4 e 3 lotes, 4) e o
+                    capital recomendado é o de 1×. Os lotes de 1× vêm do fator de cada estratégia, em Portfólios.
                 </p>
                 {plans.fields.map((f, i) => (
                     <div key={f.id} className="grid grid-cols-[1fr_8rem_auto] items-start gap-2">
@@ -152,9 +154,9 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
                         </Button>
                         <label className="col-span-3 -mt-1 flex items-center gap-2 text-sm">
                             <input type="checkbox" {...register(`plans.${i}.per_contract`, {
-                                validate: v => !v || watchedPlans.length === 1 || 'O preço por contrato precisa ser o único plano',
+                                validate: v => !v || watchedPlans.length === 1 || 'O preço por unidade do portfólio precisa ser o único plano',
                             })} />
-                            Preço por contrato
+                            Preço por unidade do portfólio
                             {errors.plans?.[i]?.per_contract?.message && <span className="text-xs text-destructive">{errors.plans[i]?.per_contract?.message}</span>}
                         </label>
                     </div>

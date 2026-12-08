@@ -131,9 +131,10 @@ CFG_KEYS = {
 }
 
 
-def cfg_line(settings: str) -> str:
+def cfg_line(settings: str, scale: float = 1.0) -> str:
     """The CFG message for a license's settings. A value that would not parse is left out, so the Slave keeps its
-    own input for it."""
+    own input for it. A license that paid for several units of the portfolio (scale) copies the Master's lots that
+    many times: its factor, the client's own or 1, is multiplied by it."""
     try:
         values = json.loads(settings or "{}")
     except ValueError:
@@ -142,8 +143,11 @@ def cfg_line(settings: str) -> str:
         values = {}
     fields = []
     factor = values.get("lots_factor")
-    if isinstance(factor, (int, float)) and factor > 0:
-        fields.append(f"factor={(1 / factor if values.get('lots_divide') else factor):g}")
+    own = (1 / factor if values.get("lots_divide") else factor) if isinstance(factor, (int, float)) and factor > 0 else None
+    if scale and scale > 0 and scale != 1:
+        own = (own or 1.0) * scale
+    if own is not None:
+        fields.append(f"factor={own:g}")
     for key, (name, encode) in CFG_KEYS.items():
         if values.get(key) is None:
             continue
@@ -172,7 +176,7 @@ class Session:
         self.key_hash: Optional[str] = None
         self.max_lots = 0.0
         self.allowed: Optional[Set[str]] = None  # None = full stream; a set = manage-only, these uids
-        self.settings = ""  # The license settings its last CFG carried
+        self.cfg = ""  # The last CFG line sent
         self.last_ack_seq: Optional[int] = None
         self.last_ack_at: Optional[float] = None
         # Master
@@ -350,13 +354,13 @@ class Edge:
             self.kick(old, "replaced", "another terminal connected with this license", CLOSE_REPLACED)
         s = Session(ws, "slave", ip, login, f[5][:32], self.queue_size)
         s.license_id, s.portfolio_id, s.key_hash, s.max_lots = lic.id, lic.portfolio_id, lic.key_hash, lic.max_lots
-        s.settings = lic.settings
+        s.cfg = cfg_line(lic.settings, lic.copy_scale)
         since = self._inactive_since(lic)
         if since is not None:
             s.allowed = self.core.open_uids(lic.portfolio_id, opened_before=since)
         # Nothing is awaited from here to the registration: no published line can slip between them
         s.outbox.put(f"WELCOME|{self.core.epoch}|{self.heartbeat_seconds:g}|{lic.portfolio_id}|{int(s.active)}|{fmt(s.max_lots)}")
-        s.outbox.put(cfg_line(lic.settings))  # Before the SNAP: its late entries are sized with these settings
+        s.outbox.put(s.cfg)  # Before the SNAP: its late entries are sized with these settings
         if not self.core.warming:  # A SNAP is authoritative: a partial one would close copies
             s.outbox.put(s.view(self.core.snapshot(lic.portfolio_id)))
         self.slaves_by_portfolio.setdefault(lic.portfolio_id, set()).add(s)
@@ -474,9 +478,10 @@ class Edge:
                 self.stats["revoked"] += 1
                 self.kick(s, "revoked", "license key revoked or replaced", CLOSE_REVOKED)
                 continue
-            if lic.settings != s.settings:
-                s.settings = lic.settings
-                s.outbox.put(cfg_line(lic.settings))
+            cfg = cfg_line(lic.settings, lic.copy_scale)
+            if cfg != s.cfg:
+                s.cfg = cfg
+                s.outbox.put(cfg)
             since = self._inactive_since(lic)
             changed = lic.max_lots != s.max_lots
             s.max_lots = lic.max_lots

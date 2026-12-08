@@ -615,9 +615,17 @@ def test_without_the_cloud_the_checkout_has_only_the_plan(client, hosting_on):
     assert len(params["line_items"]) == 1 and params["line_items"][0]["price"] != "price_hosting"
 
 
-# --- Per contract: one price per contract, the client buys a quantity ---
+# --- Per unit: one price for the whole portfolio as its Master trades it, the client buys a quantity ---
 
-def per_contract_listing(client, fake, cents=2990):
+def copy_scale(license_id):
+    db = database.SessionLocal()
+    try:
+        return db.get(models.License, license_id).copy_scale
+    finally:
+        db.close()
+
+
+def per_contract_listing(client, fake, cents=2990, unit_lots=1):
     price = f"price_{uuid.uuid4().hex[:10]}c"
     fake.prices[price] = monthly(cents)
     manager_id, mgr = make_manager()
@@ -626,14 +634,14 @@ def per_contract_listing(client, fake, cents=2990):
     verified_seller(client, mgr)
     r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr,
                    json={**LISTING, "title": f"Por contrato {uuid.uuid4().hex[:6]}", "price": 1, "default_days": 7,
-                         "plans": [{"stripe_price_id": price, "max_lots": 1, "per_contract": True}]})
+                         "plans": [{"stripe_price_id": price, "max_lots": unit_lots, "per_contract": True}]})
     assert r.status_code == 200, r.text
     assert client.post(f"/portfolios/{portfolio_id}/listing/publish", headers=mgr).status_code == 200
     return mgr, r.json()
 
 
-def per_contract_license(client, fake, quantity):
-    mgr, listing = per_contract_listing(client, fake)
+def per_contract_license(client, fake, quantity, unit_lots=1):
+    mgr, listing = per_contract_listing(client, fake, unit_lots=unit_lots)
     cli, _ = client_headers(client)
     sub = client.post(f"/api/marketplace/{listing['slug']}/subscribe", headers=cli,
                       json={"risk_ack": True, "plan_id": listing["plans"][0]["id"], "quantity": quantity}).json()
@@ -647,12 +655,13 @@ def per_contract_license(client, fake, quantity):
 def test_a_per_contract_plan_is_the_only_one_and_the_simulator_counts_contracts(client, fake):
     mgr, listing = per_contract_listing(client, fake)
     [plan] = listing["plans"]
-    assert plan["per_contract"] and plan["name"] == "Por contrato" and plan["price"] == 29.9
+    assert plan["per_contract"] and plan["name"] == "Por unidade do portfólio" and plan["price"] == 29.9
     assert listing["price"] == 29.9
     sim = client.get(f"/api/marketplace/{listing['slug']}/simulation").json()
     assert len(sim["steps"]) == 100
     third = sim["steps"][2]
     assert (third["plan_id"], third["quantity"], third["lots"], third["price"], third["unit_price"]) == (plan["id"], 3, 3, 89.7, 29.9)
+    assert third["name"] == "3× o portfólio"
     assert third["recommended_capital"] == 3 * sim["steps"][0]["recommended_capital"]
 
     small, _ = new_prices(fake)
@@ -662,11 +671,12 @@ def test_a_per_contract_plan_is_the_only_one_and_the_simulator_counts_contracts(
     assert r.status_code == 422
 
 
-def test_the_checkout_charges_the_contracts_chosen(client, fake):
-    cli, listing, lic, s, sid = per_contract_license(client, fake, 3)
+def test_the_checkout_charges_the_units_chosen_and_the_copy_takes_them(client, fake):
+    # The Master trades 3, 4 and 3 lots: one unit is that, limited to 4 a strategy
+    cli, listing, lic, s, sid = per_contract_license(client, fake, 3, unit_lots=4)
     assert fake.sessions[sid]["params"]["line_items"] == [{"price": listing["plans"][0]["stripe_price_id"], "quantity": 3}]
-    assert lic["max_lots"] == 3
-    assert (lic["billing"]["quantity"], lic["billing"]["lots"], lic["billing"]["pending_quantity"]) == (3, 3, None)
+    assert lic["max_lots"] == 12 and copy_scale(lic["id"]) == 3  # 9, 12 and 9 lots
+    assert (lic["billing"]["quantity"], lic["billing"]["lots"], lic["billing"]["pending_quantity"]) == (3, 12, None)
 
 
 def test_more_contracts_are_charged_now_and_fewer_from_the_renewal(client, fake):
@@ -717,6 +727,7 @@ def test_more_contracts_are_charged_now_and_fewer_from_the_renewal(client, fake)
     send(client, {"type": "customer.subscription.updated", "data": {"object": s}})
     after = mine(client, cli, lic["id"])
     assert after["max_lots"] == 4 and (after["billing"]["quantity"], after["billing"]["pending_quantity"]) == (4, None)
+    assert copy_scale(lic["id"]) == 4
 
 
 def test_a_client_of_the_old_plans_moves_to_the_price_per_contract(client, fake):
@@ -743,4 +754,4 @@ def test_a_client_of_the_old_plans_moves_to_the_price_per_contract(client, fake)
     _, params = fake.updates[-1]
     assert params["items"][0]["price"] == price and params["items"][0]["quantity"] == 4
     after = mine(client, cli, lic["id"])
-    assert after["max_lots"] == 4 and after["billing"]["plan"]["id"] == new["id"]
+    assert after["max_lots"] == 4 and after["billing"]["plan"]["id"] == new["id"] and copy_scale(lic["id"]) == 4

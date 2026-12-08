@@ -79,17 +79,18 @@ function buildFallbackSteps(listing: PublicListing): SimulationStep[] {
     const unitDd = Math.round((unitCap * (listing.stats.max_drawdown_pct ?? 10)) / 100);
     const step = (lots: number, p?: (typeof plans)[number], quantity?: number): SimulationStep => ({
         plan_id: p?.id ?? null,
-        name: p && !quantity ? p.name : `${lots} ${lots === 1 ? 'contrato' : 'contratos'}`,
+        name: quantity ? `${quantity}× o portfólio` : p ? p.name : `${lots} ${lots === 1 ? 'contrato' : 'contratos'}`,
         lots,
         ...(quantity && p ? { quantity, per_contract: true, unit_price: p.price } : {}),
         price: p ? Math.round(p.price * (quantity ?? 1) * 100) / 100 : listing.price,
         currency: p?.currency ?? listing.currency,
         days: p?.days ?? listing.default_days,
-        recommended_capital: Math.round(unitCap * lots),
-        simulated_profit: Math.round(unitNet * lots * 100) / 100,
-        max_drawdown: Math.round(unitDd * lots * 100) / 100,
+        // A unit of the portfolio is what the trader's account made, at the trader's capital
+        recommended_capital: Math.round(quantity ? baseCap * quantity : unitCap * lots),
+        simulated_profit: Math.round((quantity ? listing.stats.net * quantity : unitNet * lots) * 100) / 100,
+        max_drawdown: Math.round(unitDd * (quantity ? baseLots * quantity : lots) * 100) / 100,
     });
-    // A price per contract: one step per quantity, as the simulation sends
+    // A price per unit of the portfolio: one step per quantity, as the simulation sends
     if (plans[0]?.per_contract) return Array.from({ length: 100 }, (_, i) => step(Math.round(plans[0].max_lots * (i + 1) * 1e4) / 1e4, plans[0], i + 1));
     return plans.length > 0 ? plans.map(p => step(p.max_lots, p)) : [1, 2, 3, 5, 10].map(lots => step(lots));
 }

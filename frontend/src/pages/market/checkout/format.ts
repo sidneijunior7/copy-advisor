@@ -9,9 +9,20 @@ export const unitOf = (markets: string[]): Unit => (markets.length === 0 || mark
 
 export const lotsLabel = (lots: number, unit: Unit = 'contrato') => `${lots.toLocaleString('pt-BR')} ${unit}${lots === 1 ? '' : 's'}`;
 
+// A unit of the whole portfolio: "2× o portfólio" (each strategy at twice the trader's lots)
+export const unitsLabel = (quantity: number) => `${quantity}× o portfólio`;
+
+// What a step buys, in words: the units of the portfolio, or the contracts of a plan
+export const stepLabel = (t: SimulationStep) => (t.per_contract && t.quantity ? unitsLabel(t.quantity) : lotsLabel(t.lots, t.unit));
+
+// What the simulated results are multiplied by: the units of the portfolio (results as the trader made them), or
+// the lots (results per lot)
+export const stepScale = (t: SimulationStep) => (t.per_contract && t.quantity ? t.quantity : t.lots);
+
 // A plan's name already saying how many contracts ("Até 2 contratos", "3 lotes") stands alone; any other name goes
 // after the contracts, so "2 contratos (Até 2 contratos)" never shows
 export const planTitle = (t: SimulationStep) => {
+    if (t.per_contract && t.quantity) return unitsLabel(t.quantity);
     const lots = lotsLabel(t.lots, t.unit);
     const name = t.name?.trim();
     // A generated name ("2 contratos", for a portfolio without plans) follows the market's unit
@@ -20,9 +31,10 @@ export const planTitle = (t: SimulationStep) => {
     return count.test(name) && /contrato|lote/i.test(name) ? name : `${lots} (${name})`;
 };
 
-// A per-contract step's price, spelled out: "3 × R$ 29,90"
+// A per-unit step's price and size, spelled out: "2 × R$ 59,90, até 8 contratos por estratégia"
 export const perContractDetail = (t: SimulationStep) =>
-    t.per_contract && t.unit_price != null && t.quantity ? `${t.quantity} × ${formatMoney(t.unit_price, t.currency)} por ${t.unit ?? 'contrato'}` : null;
+    t.per_contract && t.unit_price != null && t.quantity
+        ? `${t.quantity} × ${formatMoney(t.unit_price, t.currency)}, até ${lotsLabel(t.lots, t.unit)} por estratégia` : null;
 
 // The simulator's period in words: 180 days read as 6 months
 export const periodWords = (days: number) =>

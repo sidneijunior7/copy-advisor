@@ -243,6 +243,17 @@ async def test_lot_limit_change_reaches_the_connected_slave():
         await ws.close()
 
 
+@run_async
+async def test_more_units_of_the_portfolio_reach_the_slave_as_its_factor():
+    async with Env() as env:
+        ws = await env.slave()
+        await recv(ws), await recv(ws), await recv(ws)  # WELCOME, CFG, SNAP
+        env.dir = make_directory(LicenseInfo(**{**LICENSE.__dict__, "max_lots": 8.0, "copy_scale": 2.0}))
+        env.edge.tick()
+        assert {await recv(ws), await recv(ws)} == {"CFG|factor=2", "LIC|1|8"}
+        await ws.close()
+
+
 # --- Flow control, warm-up ---
 
 @run_async

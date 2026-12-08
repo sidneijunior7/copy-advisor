@@ -123,6 +123,7 @@ class LicenseInfo:
     settings: str = ""  # licenses.settings (JSON): sent to the Slave as CFG
     is_paused: bool = False
     paused_at: Optional[float] = None
+    copy_scale: float = 1.0  # Times the Master's lots: multiplies the CFG factor
 
 
 @dataclass(frozen=True)
@@ -136,7 +137,11 @@ class Directory:
     portfolio_logins: Dict[int, int] = field(default_factory=dict)  # The account a portfolio copies from, when set
     licenses_by_hash: Dict[str, LicenseInfo] = field(default_factory=dict)  # Licenses with a key only
     licenses_by_id: Dict[int, LicenseInfo] = field(default_factory=dict)
+    lot_factors: Dict[Tuple[int, int], float] = field(default_factory=dict)  # (portfolio, strategy) -> factor, when not 1
     loaded_at: float = 0.0
+
+    def lot_factor(self, portfolio_id: int, strategy_id: int) -> float:
+        return self.lot_factors.get((portfolio_id, strategy_id), 1.0)
 
     def portfolios_for(self, pos: "Position") -> Tuple[int, ...]:
         """The portfolios a position goes to: those holding its strategy that copy from its account (or from any)."""
@@ -164,8 +169,13 @@ def load_directory(session) -> Directory:
         if s.magic_number is not None:
             by_magic[(s.user_id, int(s.magic_number))] = info
     by_strategy: Dict[int, List[int]] = {}
-    for portfolio_id, strategy_id in session.execute(models.portfolio_items.select()).fetchall():
+    lot_factors: Dict[Tuple[int, int], float] = {}
+    items = models.portfolio_items.c
+    for portfolio_id, strategy_id, factor in session.execute(
+            models.portfolio_items.select().with_only_columns(items.portfolio_id, items.strategy_id, items.lot_factor)):
         by_strategy.setdefault(strategy_id, []).append(portfolio_id)
+        if factor is not None and factor > 0 and factor != 1:
+            lot_factors[(portfolio_id, strategy_id)] = float(factor)
     portfolio_ids, portfolio_logins = [], {}
     for pid, login in session.query(models.Portfolio.id, models.Portfolio.master_login):
         portfolio_ids.append(pid)
@@ -174,7 +184,8 @@ def load_directory(session) -> Directory:
     licenses = [
         LicenseInfo(l.id, l.portfolio_id, int(l.client_mt5_login or 0), float(l.max_lots or 0), bool(l.is_active),
                     _unix(l.expires_at), l.key_hash, _unix(l.revoked_at), l.settings or "",
-                    bool(getattr(l, "is_paused", False)), _unix(getattr(l, "paused_at", None)))
+                    bool(getattr(l, "is_paused", False)), _unix(getattr(l, "paused_at", None)),
+                    float(getattr(l, "copy_scale", None) or 1.0))
         for l in session.query(models.License).filter(models.License.key_hash.isnot(None),
                                                       models.License.portfolio_id.isnot(None))
     ]
@@ -188,6 +199,7 @@ def load_directory(session) -> Directory:
         portfolio_logins=portfolio_logins,
         licenses_by_hash={l.key_hash: l for l in licenses},
         licenses_by_id={l.id: l for l in licenses},
+        lot_factors=lot_factors,
         loaded_at=time.time(),
     )
 
@@ -508,9 +520,10 @@ class HubCore:
         return self.seq[portfolio_id]
 
     @staticmethod
-    def _entry(pos: Position) -> str:
+    def _entry(pos: Position, factor: float = 1.0) -> str:
         s = pos.state
-        return ",".join([pos.uid, str(s.type), s.symbol, fmt(s.volume), fmt(s.price_open), fmt(s.sl), fmt(s.tp), str(s.magic)])
+        return ",".join([pos.uid, str(s.type), s.symbol, fmt(s.volume * factor), fmt(s.price_open), fmt(s.sl), fmt(s.tp),
+                         str(s.magic)])
 
     def _emit(self, pos: Position, reason: str, raw: Optional[str]):
         s = pos.state
@@ -522,7 +535,8 @@ class HubCore:
             while len(self.sent) > SENT_MEMORY:
                 self.sent.popitem(last=False)
             self.publish(portfolio_id, "|".join([
-                "POS", str(self.epoch), str(seq), pos.uid, str(s.type), s.symbol, fmt(s.volume),
+                "POS", str(self.epoch), str(seq), pos.uid, str(s.type), s.symbol,
+                fmt(s.volume * directory.lot_factor(portfolio_id, pos.strategy_id)),  # The portfolio's lots
                 fmt(s.price_open), fmt(s.sl), fmt(s.tp), str(s.magic), reason,
             ]))
 
@@ -573,7 +587,8 @@ class HubCore:
     def snapshot(self, portfolio_id: int) -> str:
         """Full state of one portfolio, as published every SNAPSHOT_SECONDS (a WSS Slave gets one on connect)."""
         directory = self.directory()
-        entries = [self._entry(p) for p in self.positions.values() if portfolio_id in directory.portfolios_for(p)]
+        entries = [self._entry(p, directory.lot_factor(portfolio_id, p.strategy_id))
+                   for p in self.positions.values() if portfolio_id in directory.portfolios_for(p)]
         return f"SNAP|{self.epoch}|{self.seq.get(portfolio_id, 0)}|{';'.join(entries)}"
 
     def open_uids(self, portfolio_id: int, opened_before: float = float("inf")) -> set:
@@ -586,7 +601,8 @@ class HubCore:
         by_portfolio: Dict[int, List[str]] = {pid: [] for pid in directory.portfolio_ids}
         for pos in self.positions.values():
             for portfolio_id in directory.portfolios_for(pos):
-                by_portfolio.setdefault(portfolio_id, []).append(self._entry(pos))
+                by_portfolio.setdefault(portfolio_id, []).append(
+                    self._entry(pos, directory.lot_factor(portfolio_id, pos.strategy_id)))
         for portfolio_id, entries in by_portfolio.items():
             seq = self.seq.get(portfolio_id, 0)
             self.publish(portfolio_id, f"SNAP|{self.epoch}|{seq}|{';'.join(entries)}")

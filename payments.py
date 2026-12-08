@@ -3,11 +3,13 @@ Payments through Stripe, on the platform's own account (paying each manager dire
 
 A listing sells plans: each one a recurring Stripe price and the lot limit it buys. A subscription request for a plan
 opens a Stripe Checkout, and the webhook approves the request once Stripe says the subscription is paid
-(marketplace.approve). A plan can instead be a price per contract: the listing's only plan, of which the client buys a
-quantity (the subscription item's quantity in Stripe), and the limit is its lots times the quantity. Each renewal Stripe collects extends the license to the paid period's end plus GRACE; a failed
+(marketplace.approve). A plan can instead be a price per unit of the whole portfolio, as its Master trades it: the
+listing's only plan, of which the client buys a quantity (the subscription item's quantity in Stripe). The copy takes
+the Master's lots that many times (License.copy_scale, the hub's CFG factor), within a limit of the plan's lots (the
+biggest of a strategy) times the quantity. Each renewal Stripe collects extends the license to the paid period's end plus GRACE; a failed
 renewal changes nothing, the license just runs out. In the Mirror the client changes the plan (the difference is
-charged or credited at once, prorated), raises the contracts (charged at once, prorated) or lowers them (from the next
-renewal, the license keeping the contracts paid for until then), and cancels or resumes the renewal; the card and the invoices are on Stripe's
+charged or credited at once, prorated), raises the units (charged at once, prorated) or lowers them (from the next
+renewal, the license keeping the units paid for until then), and cancels or resumes the renewal; the card and the invoices are on Stripe's
 portal. Listings without plans keep the manager's checkout link and the approval by hand.
 
 Hosting the client's terminal (hosting.py) is charged at the platform's single hosting price, in one of two ways:
@@ -103,7 +105,7 @@ def save_plans(db: Session, listing: models.Listing, plans: List["marketplace.Pl
     if len(set(ids)) != len(ids):
         raise PaymentError("O mesmo preço aparece em dois planos", 422)
     if len(plans) > 1 and any(p.per_contract for p in plans):
-        raise PaymentError("O plano por contrato precisa ser o único do portfólio", 422)
+        raise PaymentError("O plano por unidade do portfólio precisa ser o único do anúncio", 422)
     if plans and not enabled():
         raise PaymentError("O pagamento pela Stripe ainda não foi configurado no servidor", 409)
     taken = ids and (db.query(models.ListingPlan.stripe_price_id)  # The listing is flushed: it has its id
@@ -119,7 +121,7 @@ def save_plans(db: Session, listing: models.Listing, plans: List["marketplace.Pl
         if plan is None:
             plan = models.ListingPlan(stripe_price_id=data.stripe_price_id)
             listing.plans.append(plan)
-        plan.name = t["nickname"][:80] or ("Por contrato" if data.per_contract else lots_label(data.max_lots))
+        plan.name = t["nickname"][:80] or ("Por unidade do portfólio" if data.per_contract else lots_label(data.max_lots))
         plan.max_lots, plan.price, plan.currency, plan.days = data.max_lots, t["price"], t["currency"], t["days"]
         plan.per_contract = data.per_contract
         plan.position, plan.archived = position, False
@@ -353,7 +355,7 @@ def sync(db: Session, s: dict, now: datetime.datetime) -> Tuple[Optional[models.
         logger.info(f"Subscription {sub.id}: plan {sub.plan_id} x{sub.quantity} -> {plan.id} x{quantity}")
         sub.plan, sub.quantity = plan, quantity
         if sub.license is not None:
-            sub.license.max_lots = marketplace.lots_of(sub)
+            marketplace.apply_to_license(sub, sub.license)
     target = until + GRACE
     if sub.status in ("pending", "cancelled"):  # Cancelled here after paying there: the money decides
         lic = marketplace.approve(db, sub, marketplace.Decision(), now)

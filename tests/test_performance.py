@@ -88,6 +88,29 @@ def test_portfolio_performance_from_master_deals(client):
     assert client.get(f"/portfolios/{portfolio_id}/performance", headers=other).status_code == 404
 
 
+def test_a_strategy_takes_the_masters_lots_times_its_factor_in_the_portfolio(client):
+    manager_id, mgr, portfolio_id, _, _ = seed_portfolio(client)
+    [listed] = [p for p in client.get("/portfolios", headers=mgr).json() if p["id"] == portfolio_id]
+    strategy = next(s for s in listed["strategies"] if s["name"] == "Trend")
+    assert strategy["lot_factor"] == 1.0
+    url = f"/portfolios/{portfolio_id}/strategies/{strategy['id']}/factor"
+    r = client.put(url, headers=mgr, json={"lot_factor": 3})
+    assert r.status_code == 409  # Position 3 is open: its copies would change size
+
+    db = database.SessionLocal()
+    try:
+        db.query(models.MasterPosition).filter_by(manager_id=manager_id, pos_id=3).update({"closed_at": ago(0, 1)})
+        db.commit()
+    finally:
+        db.close()
+    assert client.put(url, headers=mgr, json={"lot_factor": 3}).json()["lot_factor"] == 3
+    assert client.put(url, headers=mgr, json={"lot_factor": 0}).status_code == 422
+    [listed] = [p for p in client.get("/portfolios", headers=mgr).json() if p["id"] == portfolio_id]
+    assert next(s for s in listed["strategies"] if s["id"] == strategy["id"])["lot_factor"] == 3
+    p = client.get(f"/portfolios/{portfolio_id}/performance", headers=mgr, params={"days": 30}).json()
+    assert p["net"] == 66.0  # (46 - 24) at 3 lots, the third closed with no deal of its close
+
+
 def test_client_sees_its_result_and_the_portfolio(client):
     _, _, portfolio_id, lic, cli = seed_portfolio(client)
     db = database.SessionLocal()

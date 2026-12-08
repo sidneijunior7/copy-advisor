@@ -19,6 +19,10 @@ def test_cfg_line():
     assert line == ("CFG|factor=0.25|sizing=2|capital=2500|sltp=1|copysltp=0|late=80|slip=30|symmap=WIN$=WINZ26/x"
                     "|sufmap=.a=m")
     assert hub_ws.cfg_line('{"sizing_mode": "nonsense", "lots_factor": -1}') == "CFG"  # Left to the EA's inputs
+    # Units of the portfolio paid for multiply the factor, the client's own or 1
+    assert hub_ws.cfg_line("", 3) == "CFG|factor=3"
+    assert hub_ws.cfg_line('{"lots_factor": 2, "lots_divide": true}', 4) == "CFG|factor=2"
+    assert hub_ws.cfg_line('{"lots_factor": 1.5}', 1) == "CFG|factor=1.5"
 
 
 @run_async

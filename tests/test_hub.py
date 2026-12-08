@@ -77,6 +77,21 @@ def test_open_publishes_state_to_every_portfolio_with_per_portfolio_seq():
     assert len(h.published) == 4  # One POS per portfolio for each change, nothing else
 
 
+def test_each_portfolio_gets_the_masters_lots_times_its_factor():
+    # One Master account at 1 lot: portfolio 7 takes the strategy at 3 lots, portfolio 8 at 1
+    d = make_directory()
+    h = Harness(Directory(**{**d.__dict__, "lot_factors": {(7, 10): 3.0}}))
+    h.v2("OPEN", 5, 1.0)
+    assert h.payloads("POS", 7)[0].split("|")[6] == "3"
+    assert h.payloads("POS", 8)[0].split("|")[6] == "1"
+    assert h.web[0]["data"]["volume"] == 1.0 and h.jobs[0]["volume"] == 1.0  # The Master's own record
+    h.v2("CLOSE", 5, 0)
+    assert h.payloads("POS", 7)[-1].split("|")[6] == "0"
+    h.v2("OPEN", 6, 1.0)
+    assert h.core.snapshot(7).split("|", 3)[3] == "900_6,0,EURUSD,3,1.1,1.09,1.12,555"
+    assert h.core.snapshot(8).split("|", 3)[3] == "900_6,0,EURUSD,1,1.1,1.09,1.12,555"
+
+
 def test_unchanged_state_is_not_republished():
     h = Harness()
     h.v2("OPEN", 1, 1.0)

@@ -10,6 +10,7 @@ import EmptyState from '../../components/EmptyState';
 import DashLinkPanel from '../../components/DashLinkPanel';
 import DeletePortfolio from '../../components/DeletePortfolio';
 import PageHeader from '../../components/PageHeader';
+import PortfolioFactors from '../../components/PortfolioFactors';
 import PortfolioLimits from '../../components/PortfolioLimits';
 import PortfolioOrigin from '../../components/PortfolioOrigin';
 import { Badge } from '../../components/ui/Badge';
@@ -243,6 +244,12 @@ export default function Portfolios() {
                                         </p>
                                     )}
                                 </div>
+
+                                <PortfolioFactors
+                                    portfolio={p}
+                                    onSaved={(sid, factor) => setPortfolios(current => current.map(x => (x.id === p.id
+                                        ? { ...x, strategies: x.strategies.map(s => (s.id === sid ? { ...s, lot_factor: factor } : s)) } : x)))}
+                                />
 
                                 <PortfolioLimits
                                     portfolio={p}

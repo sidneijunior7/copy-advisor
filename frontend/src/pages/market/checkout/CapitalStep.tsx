@@ -4,7 +4,7 @@ import type { SimulationStep } from '../../../api';
 import { Input } from '../../../components/ui/Field';
 import { formatMoney } from '../../../lib/money';
 import { cn } from '../../../lib/utils';
-import { lotsLabel, maskCapital, parseCapital } from './format';
+import { maskCapital, parseCapital, stepLabel } from './format';
 import { Step, StepCta, StepHeader } from './parts';
 
 // The first question of the checkout: how much the client means to leave at the broker. Everything after it (the plan
@@ -26,7 +26,7 @@ export default function CapitalStep({ steps, minCapital, capital, currency, onSu
     // A price per contract has a step per quantity: a few round ones are enough
     const shortcuts = steps
         .filter(s => !s.per_contract || [1, 2, 3, 5, 10].includes(s.quantity ?? 0))
-        .map(s => ({ capital: Math.round(s.recommended_capital), label: lotsLabel(s.lots, s.unit) }))
+        .map(s => ({ capital: Math.round(s.recommended_capital), label: stepLabel(s) }))
         .filter((s, i, all) => s.capital > 0 && all.findIndex(o => o.capital === s.capital) === i);
 
     const submit = (e?: FormEvent) => {

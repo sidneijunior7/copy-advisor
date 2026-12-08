@@ -44,7 +44,7 @@ export type Strategy = { id: number; name: string; magic_number: number; is_acti
 export type Portfolio = {
     id: number;
     name: string;
-    strategies: Pick<Strategy, 'id' | 'name' | 'magic_number'>[];
+    strategies: (Pick<Strategy, 'id' | 'name' | 'magic_number'> & { lot_factor: number })[]; // lot_factor: times the Master's lots in this portfolio
     client_limits: ClientLimits;
     master_login: number | null; // The Master account it copies from; null = every account
 };

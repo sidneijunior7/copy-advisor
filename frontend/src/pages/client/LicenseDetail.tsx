@@ -219,8 +219,8 @@ export default function LicenseDetail() {
                                             const n = Math.max(1, Math.round(license.max_lots / per.max_lots));
                                             return (
                                                 <p className="text-sm text-muted-foreground">
-                                                    {n} contrato{n === 1 ? '' : 's'} × {formatMoney(per.price, per.currency)} = {formatMoney(per.price * n, per.currency)} / {periodLabel(per.days)}.
-                                                    Depois de assinar, você muda a quantidade aqui mesmo.
+                                                    {n}× o portfólio: {n} × {formatMoney(per.price, per.currency)} = {formatMoney(per.price * n, per.currency)} / {periodLabel(per.days)}.
+                                                    Depois de assinar, você muda o tamanho aqui mesmo.
                                                 </p>
                                             );
                                         })()}

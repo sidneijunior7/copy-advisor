@@ -12,7 +12,10 @@ portfolio_items = Table(
     'portfolio_items',
     Base.metadata,
     Column('portfolio_id', Integer, ForeignKey('portfolios.id'), primary_key=True),
-    Column('strategy_id', Integer, ForeignKey('strategies.id'), primary_key=True)
+    Column('strategy_id', Integer, ForeignKey('strategies.id'), primary_key=True),
+    # Times the Master's lots this strategy takes in the portfolio: the hub sends its clients the Master's volume
+    # times it, and the track record counts it so. One Master account at 1 lot makes portfolios of 1, 3 or 4 lots
+    Column('lot_factor', Float, nullable=False, default=1.0),
 )
 
 class User(Base):
@@ -117,6 +120,8 @@ class License(Base):
     claim_hash = Column(String(64), nullable=True, unique=True, index=True) # Pending access code, hashed; cleared once used
     claim_expires_at = Column(DateTime, nullable=True)
     settings = Column(Text) # JSON (hosting.SlaveInputs): how this license's Slave copies
+    # Times the Master's lots the copy takes: the units of a per-unit plan paid for (the hub multiplies the factor)
+    copy_scale = Column(Float, nullable=False, default=1.0)
 
     portfolio = relationship("Portfolio", back_populates="licenses")
     strategy = relationship("Strategy", back_populates="licenses")
@@ -170,7 +175,8 @@ class Listing(Base):
 class ListingPlan(Base):
     """A plan paid in Stripe (payments.py): a recurring price and the lot limit it buys. Price, currency and period
     are copied from Stripe when saved. Archived instead of deleted: subscriptions keep pointing at it. A plan per
-    contract is a price per unit of max_lots: the client buys a quantity of them (Subscription.quantity)."""
+    unit is a price for the whole portfolio as its Master trades it, max_lots being the biggest lot of a strategy in
+    it: the client buys a quantity of units (Subscription.quantity), and the copy takes the Master's lots times it."""
     __tablename__ = "listing_plans"
     __table_args__ = (UniqueConstraint("stripe_price_id", name="uq_listing_plans_stripe_price"),)
 

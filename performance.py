@@ -216,7 +216,21 @@ def _official(db: Session, p: models.Portfolio, start: datetime.datetime):
     magics = {str(s.magic_number): s.id for s in db.query(models.Strategy).filter(models.Strategy.user_id == p.user_id)
               if s.magic_number is not None}
     rows = [(t.traded_at, t.pnl, magics.get(t.strategy or ""), t.traded_at, t.lots or 0) for t in trades] + rows
+    # Each strategy as the portfolio trades it: the Master's account (and its live tracking in the Dash) times the
+    # strategy's factor in the portfolio, as the hub sends it to the clients
+    factors = lot_factors(db, p.id)
+    if factors:
+        rows = [(at, result * factors.get(sid, 1.0), sid, opened, lots * factors.get(sid, 1.0))
+                for at, result, sid, opened, lots in rows]
     return rows, logins, track, trades, copy_start
+
+
+def lot_factors(db: Session, portfolio_id: int) -> Dict[int, float]:
+    """Each strategy's factor over the Master's lots in the portfolio, those that are not 1."""
+    items = models.portfolio_items.c
+    return {sid: float(f) for sid, f in db.execute(
+        models.portfolio_items.select().with_only_columns(items.strategy_id, items.lot_factor)
+        .where(items.portfolio_id == portfolio_id)) if f is not None and f > 0 and f != 1}
 
 
 def before_mirror(db: Session, p: models.Portfolio, start: datetime.datetime) -> dict:

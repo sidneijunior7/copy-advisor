@@ -39,13 +39,15 @@ SLUG = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 
 
 MAX_PLANS = 6
-MAX_CONTRACTS = 100  # The most units a client buys of a per-contract plan
+MAX_CONTRACTS = 100  # The most units of the portfolio a client buys of a per-unit plan
 
 
 class PlanIn(BaseModel):
     stripe_price_id: str = Field(max_length=64, pattern=r"^price_[A-Za-z0-9]+$")
-    max_lots: float = Field(gt=0, le=1000)  # Per contract: the lots of one unit
-    per_contract: bool = False  # The price is per unit of max_lots, and the client chooses how many
+    max_lots: float = Field(gt=0, le=1000)  # Per unit: the biggest lot of a strategy as the Master trades it
+    # The price is per unit of the whole portfolio, as its Master trades it: the client chooses how many, and the
+    # copy takes the Master's lots that many times
+    per_contract: bool = False
 
 
 class ListingIn(BaseModel):
@@ -76,7 +78,7 @@ class BrokerIn(BaseModel):
 class SubscriptionIn(BrokerIn):
     mt5_login: Optional[int] = Field(default=None, gt=0, le=10**12)  # None: connected on the license afterwards
     plan_id: Optional[int] = None  # Required when the listing has plans
-    quantity: int = Field(default=1, ge=1, le=MAX_CONTRACTS)  # Units of a per-contract plan; ignored otherwise
+    quantity: int = Field(default=1, ge=1, le=MAX_CONTRACTS)  # Units of a per-unit plan; ignored otherwise
     note: Optional[str] = Field(default=None, max_length=500)
     wants_hosting: bool = False
     risk_ack: bool = False  # Required: the client read that copying can lose money
@@ -239,13 +241,28 @@ def pay_online(listing: models.Listing) -> bool:
 
 
 def quantity_for(plan: Optional[models.ListingPlan], quantity: Optional[int]) -> int:
-    """The units a subscription buys: what the client chose of a per-contract plan, one of any other."""
+    """The units a subscription buys: what the client chose of a per-unit plan, one of any other."""
     return max(1, min(int(quantity or 1), MAX_CONTRACTS)) if plan is not None and plan.per_contract else 1
 
 
 def lots_of(sub: models.Subscription) -> Optional[float]:
-    """The lot limit a subscription pays for."""
+    """The lot limit a subscription pays for: per strategy, a guard for the copy that scale_of sizes."""
     return None if sub.plan is None else round(sub.plan.max_lots * (sub.quantity or 1), 4)
+
+
+def scale_of(sub: models.Subscription) -> float:
+    """Times the Master's lots the license copies: the units of the portfolio paid for, 1 with any other plan."""
+    return float(sub.quantity or 1) if sub.plan is not None and sub.plan.per_contract else 1.0
+
+
+def apply_to_license(sub: models.Subscription, lic: models.License, max_lots: Optional[float] = None):
+    """What the subscription pays for, on its license: the lot limit and the copy's scale."""
+    lic.max_lots = max_lots or lots_of(sub) or lic.max_lots
+    lic.copy_scale = scale_of(sub)
+
+
+def unit_name(quantity: int) -> str:
+    return f"{quantity}× o portfólio"
 
 
 def plan_out(plan: Optional[models.ListingPlan], public: bool = False) -> Optional[dict]:
@@ -326,10 +343,17 @@ def public_simulation(db: Session, listing: models.Listing, days: int, now: date
         start = performance.since(days, now)
         rows, _, track, _, _ = performance._official(db, listing.portfolio, start)
         plans = sorted(active_plans(listing), key=lambda p: (p.max_lots, p.price, p.id))
+        whole = bool(plans) and plans[0].per_contract  # The unit is the portfolio as its Master trades it
         base_lots = plans[0].max_lots if plans else (listing.default_max_lots or 1.0)
         if base_lots <= 0:
             base_lots = 1.0
-        unit_results = [(at, result / (vol if vol and vol > 0 else base_lots)) for at, result, _, _, vol in rows]
+        if whole:
+            # One unit is what the Master's account made, each strategy at its own lots; the capital is the trader's
+            # for one unit
+            unit_results = [(at, result) for at, result, _, _, _ in rows]
+            base_lots = 1.0
+        else:
+            unit_results = [(at, result / (vol if vol and vol > 0 else base_lots)) for at, result, _, _, vol in rows]
         currency = track["currency"] or listing.currency or "BRL"
         s = performance.stats(unit_results, None, currency)
         if listing.min_capital and listing.min_capital > 0:
@@ -346,12 +370,12 @@ def public_simulation(db: Session, listing: models.Listing, days: int, now: date
                               models.Subscription.stripe_subscription_id.isnot(None))
                       .group_by(models.Subscription.plan_id).all()) if plans else {}
         popular = max(counts, key=counts.get) if counts and max(counts.values()) >= POPULAR_MIN else None
-        if plans and plans[0].per_contract:
-            # One step per quantity: the checkout moves through them, and a reminder's link names the contracts
+        if whole:
+            # One step per quantity: the checkout moves through them, and a reminder's link names the lot limit
             p = plans[0]
             steps = [{
                 "plan_id": p.id,
-                "name": lots_label_short(p.max_lots * q),
+                "name": unit_name(q),
                 "lots": round(p.max_lots * q, 4),
                 "quantity": q,
                 "per_contract": True,
@@ -359,9 +383,9 @@ def public_simulation(db: Session, listing: models.Listing, days: int, now: date
                 "price": round(p.price * q, 2),
                 "currency": p.currency,
                 "days": p.days,
-                "recommended_capital": round(unit_capital * p.max_lots * q, 2),
-                "simulated_profit": round(s["net"] * p.max_lots * q, 2),
-                "max_drawdown": round(s["max_drawdown"] * p.max_lots * q, 2),
+                "recommended_capital": round(unit_capital * q, 2),
+                "simulated_profit": round(s["net"] * q, 2),
+                "max_drawdown": round(s["max_drawdown"] * q, 2),
             } for q in range(1, MAX_CONTRACTS + 1)]
         elif plans:
             steps = [{
@@ -470,6 +494,7 @@ def approve(db: Session, sub: models.Subscription, decision: Decision, now: date
     listing = sub.listing
     days = decision.days or listing.default_days or 30
     max_lots = decision.max_lots or lots_of(sub) or listing.default_max_lots or 1.0
+    scale = scale_of(sub)
     # Without an account yet the license is always new: the client connects it afterwards (connect_account)
     # A request approved before keeps its license: approving it again never makes a second one
     lic = db.get(models.License, sub.license_id) if sub.license_id is not None else None
@@ -478,7 +503,7 @@ def approve(db: Session, sub: models.Subscription, decision: Decision, now: date
                                                models.License.client_mt5_login == sub.mt5_login).first())
     if lic is None:
         lic = models.License(portfolio_id=listing.portfolio_id, client_mt5_login=sub.mt5_login, max_lots=max_lots,
-                             is_active=True, expires_at=now + datetime.timedelta(days=days),
+                             copy_scale=scale, is_active=True, expires_at=now + datetime.timedelta(days=days),
                              client_user_id=sub.client_user_id)
         db.add(lic)
         db.flush()
@@ -486,7 +511,7 @@ def approve(db: Session, sub: models.Subscription, decision: Decision, now: date
         start = lic.expires_at if lic.expires_at and lic.expires_at > now else now
         lic.expires_at = start + datetime.timedelta(days=days)
         lic.is_active, lic.revoked_at = True, None
-        lic.max_lots = max_lots
+        lic.max_lots, lic.copy_scale = max_lots, scale
         lic.client_user_id = sub.client_user_id
     sub.status, sub.license_id, sub.decided_at = "approved", lic.id, now
     sub.decision_note = (decision.note or "").strip() or None

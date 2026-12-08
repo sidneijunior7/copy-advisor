@@ -261,7 +261,8 @@ def send_checkout_lead(lead: models.CheckoutLead, which: int, step: Optional[dic
     lots = step["lots"] if step else lead.lots
     resume = f"{public_url()}/assinar/{listing.slug}" + (f"?contratos={lots:g}" if lots else "")
     stop = f"{public_url()}/parar-emails?token={lead.token}"
-    contracts = f"{lots:g} {'contrato' if lots == 1 else 'contratos'}" if lots else None
+    contracts = (step["name"] if step and step.get("per_contract")
+                 else f"{lots:g} {'contrato' if lots == 1 else 'contratos'}" if lots else None)
     if which == 0:
         subject = f"Sua simulação de {listing.title}"
         lines = [f"Você simulou {listing.title}{' com ' + contracts if contracts else ''} no Trademetric Mirror.", ""]

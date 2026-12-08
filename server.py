@@ -817,11 +817,12 @@ def list_portfolios(current_user: models.User = Depends(get_current_user), db: S
     if current_user.role != "MANAGER": raise HTTPException(status_code=403)
     result = []
     for p in current_user.portfolios:
+        factors = performance.lot_factors(db, p.id)
         result.append({
             "id": p.id,
             "name": p.name,
             "strategies": [
-                {"id": s.id, "name": s.name, "magic_number": s.magic_number}
+                {"id": s.id, "name": s.name, "magic_number": s.magic_number, "lot_factor": factors.get(s.id, 1.0)}
                 for s in p.strategies
             ],
             "client_limits": clients.limits_of(p).model_dump(),
@@ -976,6 +977,37 @@ def add_strategy_to_portfolio(portfolio_id: int, strategy_id: int, current_user:
     portfolio.strategies.append(strategy)
     db.commit()
     return {"message": "Strategy added to Portfolio"}
+
+class LotFactorIn(BaseModel):
+    lot_factor: float = Field(gt=0, le=100)
+
+@app.put("/portfolios/{portfolio_id}/strategies/{strategy_id}/factor")
+def set_strategy_factor(portfolio_id: int, strategy_id: int, data: LotFactorIn,
+                        current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """How many times the Master's lots the strategy takes in this portfolio: its clients get the Master's volume
+    times it (and times the units they paid for), and the track record counts it so. An open position would change
+    size in every client's account at the next SNAP, so it has to close first."""
+    if current_user.role != "MANAGER": raise HTTPException(status_code=403)
+    portfolio = own_portfolio(portfolio_id, current_user, db)
+    strategy = next((s for s in portfolio.strategies if s.id == strategy_id), None)
+    if not strategy: raise HTTPException(status_code=404)
+    factor = round(data.lot_factor, 4)
+    if factor == performance.lot_factors(db, portfolio.id).get(strategy.id, 1.0):
+        return {"strategy_id": strategy.id, "lot_factor": factor}
+    open_positions = db.query(models.MasterPosition).filter(
+        models.MasterPosition.strategy_id == strategy.id, models.MasterPosition.closed_at.is_(None)).count()
+    if open_positions:
+        raise HTTPException(status_code=409, detail=(
+            f"{strategy.name} tem {open_positions} {'posição aberta' if open_positions == 1 else 'posições abertas'}. "
+            "Mudar o fator agora mudaria o tamanho das cópias abertas dos clientes: espere o fechamento no master."))
+    items = models.portfolio_items.c
+    db.execute(models.portfolio_items.update().where(items.portfolio_id == portfolio.id, items.strategy_id == strategy.id)
+               .values(lot_factor=factor))
+    db.commit()
+    notify_hub()
+    marketplace.clear_cache()
+    logger.info(f"Portfolio {portfolio.id}: strategy {strategy.id} at {factor}x the Master's lots, by manager {current_user.id}")
+    return {"strategy_id": strategy.id, "lot_factor": factor}
 
 @app.delete("/portfolios/{portfolio_id}/strategies/{strategy_id}")
 def remove_strategy_from_portfolio(portfolio_id: int, strategy_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -2149,7 +2181,7 @@ def redeem_promo(slug: str, data: promos.RedeemIn, request: Request, current_use
 
 class RenewIn(BaseModel):
     plan_id: Optional[int] = None  # Default: the plan the license had, if it is still sold
-    quantity: Optional[int] = Field(default=None, ge=1, le=marketplace.MAX_CONTRACTS)  # Default: the license's lots
+    quantity: Optional[int] = Field(default=None, ge=1, le=marketplace.MAX_CONTRACTS)  # Default: the license's units
 
 @app.post("/me/licenses/{license_id}/renew")
 def renew_my_license(license_id: int, data: Optional[RenewIn] = None, current_user: models.User = Depends(get_current_user),
@@ -2170,8 +2202,8 @@ def renew_my_license(license_id: int, data: Optional[RenewIn] = None, current_us
         plan_id = plans[0].id
     plan = next((p for p in plans if p.id == plan_id), None)
     quantity = data.quantity if data and data.quantity else None
-    if quantity is None and plan is not None and plan.per_contract:  # The contracts the license copies now
-        quantity = max(1, round((lic.max_lots or plan.max_lots) / plan.max_lots))
+    if quantity is None and plan is not None and plan.per_contract:  # The units the license copies now
+        quantity = max(1, round(lic.copy_scale or 1))
     # The same copy going on, not a new decision to copy: the checkout asked about the risk when it began
     return subscribe(listing.slug, marketplace.SubscriptionIn(mt5_login=lic.client_mt5_login, plan_id=plan_id,
                                                               quantity=min(quantity or 1, marketplace.MAX_CONTRACTS),
@@ -2218,13 +2250,13 @@ def paid_subscription(subscription_id: int, user: models.User, db: Session) -> m
 
 class PlanChange(BaseModel):
     plan_id: int
-    quantity: Optional[int] = Field(default=None, ge=1, le=marketplace.MAX_CONTRACTS)  # Of a per-contract plan
+    quantity: Optional[int] = Field(default=None, ge=1, le=marketplace.MAX_CONTRACTS)  # Of a per-unit plan
 
 @app.post("/me/subscriptions/{subscription_id}/plan")
 def change_my_plan(subscription_id: int, data: PlanChange, current_user: models.User = Depends(get_current_user),
                    db: Session = Depends(get_db)):
-    """Another plan of the same listing, or another number of contracts of a per-contract one. More is charged now,
-    prorated, and the license's lot limit follows once Stripe takes it; fewer contracts start with the next renewal."""
+    """Another plan of the same listing, or another number of units of a per-unit one. More is charged now,
+    prorated, and the license follows once Stripe takes it; fewer units start with the next renewal."""
     sub = paid_subscription(subscription_id, current_user, db)
     plan = next((p for p in marketplace.active_plans(sub.listing) if p.id == data.plan_id), None)
     if plan is None: raise HTTPException(status_code=422, detail="Escolha um dos planos do portfólio")
