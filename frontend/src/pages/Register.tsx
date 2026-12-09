@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext';
 import api from '../api';
 import AuthShell from '../components/AuthShell';
 import TermsNotice from '../components/TermsNotice';
+import WhatsAppOptIn from '../components/WhatsAppOptIn';
+import { phoneOut } from '../lib/phone';
 import { Button } from '../components/ui/Button';
 import { Field, Input } from '../components/ui/Field';
 import { LEGAL_VERSION } from '../lib/company';
@@ -20,6 +22,9 @@ const PASSWORD_MIN = 8;
 export default function Register() {
     const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<RegisterForm>();
     const [showPassword, setShowPassword] = useState(false);
+    const [phone, setPhone] = useState('');
+    const [optIn, setOptIn] = useState(false);
+    const [phoneError, setPhoneError] = useState<string | undefined>();
     const { login, token } = useAuth();
     const navigate = useNavigate();
     const [params] = useSearchParams();
@@ -27,19 +32,26 @@ export default function Register() {
 
     const onSubmit = async (data: RegisterForm) => {
         try {
-            const res = await api.post('/register', { email: data.email.trim(), password: data.password, terms_accepted: true, terms_version: LEGAL_VERSION });
+            setPhoneError(undefined);
+            const whatsapp = phoneOut(phone);
+            const res = await api.post('/register', {
+                email: data.email.trim(), password: data.password, terms_accepted: true, terms_version: LEGAL_VERSION,
+                phone: whatsapp, whatsapp_opt_in: Boolean(whatsapp) && optIn,
+            });
             login(res.data.access_token);
             pixel('CompleteRegistration');
             navigate(next);
         } catch (err) {
-            setError('root', { message: apiError(err, 'Não foi possível criar a conta. Tente novamente.') });
+            const message = apiError(err, 'Não foi possível criar a conta. Tente novamente.');
+            if (message.includes('WhatsApp')) setPhoneError(message);
+            else setError('root', { message });
         }
     };
 
     if (token) return <Navigate to={next} replace />;
 
     return (
-        <AuthShell audience="client" title="Crie sua conta" subtitle="Leva 10 segundos: só email e senha. Depois você escolhe quem copiar.">
+        <AuthShell audience="client" title="Crie sua conta" subtitle="Leva 10 segundos. Depois você conhece os portfólios e as aulas, sem compromisso.">
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
                 <Field label="Email" htmlFor="email" error={errors.email?.message}>
                     <Input
@@ -74,6 +86,7 @@ export default function Register() {
                     </button>
                 </div>
                 </Field>
+                <WhatsAppOptIn phone={phone} onPhone={setPhone} optIn={optIn} onOptIn={setOptIn} error={phoneError} />
                 {errors.root && (
                     <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-center text-sm text-destructive">
                         {errors.root.message}

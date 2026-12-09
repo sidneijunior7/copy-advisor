@@ -73,6 +73,8 @@ export function PrivacyPage() {
                     <li><strong>Registros de aceite:</strong> a data, a versão do texto e o endereço IP de quando você aceitou os Termos de Uso e esta Política, e a data em que confirmou a ciência dos riscos.</li>
                     <li><strong>Registros de acesso:</strong> endereço IP, data e hora do cadastro, de cada login e da renovação da sessão, por segurança e por exigência legal.</li>
                     <li><strong>Área Educacional:</strong> as aulas que você marcou como concluídas.</li>
+                    <li><strong>WhatsApp:</strong> o número, só se você informar. Com a sua autorização expressa, enviamos por ele orientações sobre o uso da plataforma e lembretes de uma contratação não concluída. Para parar, responda SAIR ou desmarque a opção na sua conta.</li>
+                    <li><strong>E-mails de orientação:</strong> depois do cadastro, enviamos alguns e-mails para ajudar você a conhecer a plataforma (como começar pelas aulas e como funcionam os portfólios), conforme o que você já fez nela. Todo e-mail traz um link para parar de receber.</li>
                 </List>
                 <p>Não pedimos dados sensíveis, como os de saúde, origem racial, religião ou biometria.</p>
             </Section>
@@ -83,7 +85,8 @@ export function PrivacyPage() {
                     <li>para <strong>executar o contrato</strong> de uso da plataforma e os passos anteriores a ele, pedidos por você, como o envio da simulação;</li>
                     <li>para <strong>cumprir obrigações legais e regulatórias</strong>, como a guarda dos registros de acesso;</li>
                     <li>para o <strong>exercício regular de direitos</strong>, guardando os registros de aceite e das operações;</li>
-                    <li>com base no nosso <strong>legítimo interesse</strong>, na prevenção a fraudes, no suporte e no lembrete da simulação, sempre com a possibilidade de você se opor.</li>
+                    <li>com base no nosso <strong>legítimo interesse</strong>, na prevenção a fraudes, no suporte, no lembrete da simulação e nos e-mails de orientação, sempre com a possibilidade de você se opor;</li>
+                    <li>com o seu <strong>consentimento</strong>, nas mensagens pelo WhatsApp, que você pode revogar a qualquer momento.</li>
                 </List>
                 <p>Usamos o consentimento apenas onde ele é pedido de forma expressa.</p>
             </Section>
@@ -96,7 +99,8 @@ export function PrivacyPage() {
                         CPF, a sua senha nem o seu saldo. Ele usa esses dados para atender você e cumprir as obrigações da
                         atividade dele, e as regras da plataforma proíbem o uso para outro fim.
                     </li>
-                    <li><strong>Prestadores de serviço</strong> que tratam dados em nosso nome: a Supabase, que hospeda o banco de dados em São Paulo; a Stripe, que processa os pagamentos; e serviços de hospedagem de servidores, de envio de e-mails e de monitoramento técnico.</li>
+                    <li><strong>Prestadores de serviço</strong> que tratam dados em nosso nome: a Supabase, que hospeda o banco de dados em São Paulo; a Stripe, que processa os pagamentos; e serviços de hospedagem de servidores, de envio de e-mails, de automação das mensagens (hospedada por nós) e de monitoramento técnico.</li>
+                    <li><strong>A Meta (WhatsApp Business)</strong>, só se você autorizar as mensagens pelo WhatsApp: o seu número, o seu primeiro nome e o texto das mensagens. Se você nos escrever pelo WhatsApp, as respostas podem ser preparadas por um assistente de inteligência artificial (OpenAI), que recebe o texto da conversa.</li>
                     {MARKETING_OFFERED && (
                         <li><strong>A Meta (Facebook e Instagram)</strong>, só se você permitir os cookies de marketing: as páginas visitadas, o cadastro e a compra, com identificadores do navegador, para medir os nossos anúncios. Não enviamos o seu nome, e-mail, telefone nem CPF. Veja a <Link to={COOKIES_PATH} className={link}>Política de Cookies</Link>.</li>
                     )}
@@ -111,7 +115,7 @@ export function PrivacyPage() {
 
             <Section n={5} title="Transferência para fora do Brasil">
                 <p>
-                    Alguns prestadores tratam dados fora do Brasil, em especial a Stripe, que processa os pagamentos{MARKETING_OFFERED && ', e a Meta, se você permitir os cookies de marketing'}. Essas
+                    Alguns prestadores tratam dados fora do Brasil, em especial a Stripe, que processa os pagamentos, a Meta, nas mensagens pelo WhatsApp{MARKETING_OFFERED && ' e nos cookies de marketing que você permitir'}, e a OpenAI, no atendimento pelo WhatsApp. Essas
                     transferências se apoiam nos contratos de proteção de dados desses prestadores. Você pode pedir informações
                     sobre elas pelo canal da seção 1.
                 </p>
@@ -123,6 +127,7 @@ export function PrivacyPage() {
                     <li><strong>Quando a conta é encerrada:</strong> a senha, a senha de negociação, as aulas concluídas e as simulações são apagadas na hora. A sua identificação e os registros de aceite, de assinatura, de operações e de saldo ficam arquivados por <strong>5 anos</strong>, para cumprir obrigações e para defesa em eventual processo, e depois são eliminados.</li>
                     <li><strong>Senha de negociação:</strong> até você remover a hospedagem na nuvem.</li>
                     <li><strong>E-mail e simulação de quem não criou conta:</strong> 30 dias.</li>
+                    <li><strong>Número de WhatsApp:</strong> enquanto a conta existir ou até você removê-lo na sua conta; é apagado no encerramento da conta. A autorização para mensagens termina quando você responde SAIR ou desmarca a opção.</li>
                     <li><strong>Registros de acesso:</strong> 6 meses.</li>
                 </List>
                 <p>O que o trader guarda por conta própria segue os prazos e as obrigações dele.</p>
@@ -136,7 +141,7 @@ export function PrivacyPage() {
                     consentimento.
                 </p>
                 <List>
-                    <li>Na página <strong>Minhas assinaturas</strong> da sua conta, você baixa uma cópia dos seus dados e pede o encerramento da conta.</li>
+                    <li>Na página <strong>Minhas assinaturas</strong> da sua conta, você baixa uma cópia dos seus dados, pede o encerramento da conta e escolhe se quer receber mensagens pelo WhatsApp e os e-mails de orientação.</li>
                     <li>Para os demais pedidos, escreva para <Mail />.</li>
                     <li>Um pedido sobre os dados que estão com um trader pode ser feito a ele ou a nós, que encaminhamos.</li>
                 </List>

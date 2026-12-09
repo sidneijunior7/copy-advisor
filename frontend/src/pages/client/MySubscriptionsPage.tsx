@@ -6,6 +6,7 @@ import BillingCard from '../../components/client/BillingCard';
 import HostingBillingCard from '../../components/client/HostingBilling';
 import { HostingOfferList } from '../../components/client/HostingOffer';
 import MySubscriptions, { EmailReminder } from '../../components/client/MySubscriptions';
+import ContactCard from '../../components/client/ContactCard';
 import PrivacyCard from '../../components/client/PrivacyCard';
 import EmptyState from '../../components/EmptyState';
 import PageHeader from '../../components/PageHeader';
@@ -103,6 +104,7 @@ export default function MySubscriptionsPage() {
 
             <MySubscriptions />
 
+            <ContactCard />
             <PrivacyCard />
         </div>
     );

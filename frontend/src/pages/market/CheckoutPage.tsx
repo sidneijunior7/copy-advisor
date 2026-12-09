@@ -26,6 +26,8 @@ import HostingStep from './checkout/HostingStep';
 import { OrderBar, OrderSummary } from './checkout/OrderSummary';
 import { CheckoutColumns, CheckoutSkeleton } from './checkout/parts';
 import { PRIVACY_PATH, TERMS_PATH } from '../../components/TermsNotice';
+import WhatsAppOptIn from '../../components/WhatsAppOptIn';
+import { phoneOut } from '../../lib/phone';
 import { COOKIES_PATH, CookiePreferencesButton } from '../../components/CookieBanner';
 import { PaySummary, PromoSummary } from './checkout/SummaryStep';
 import {
@@ -156,6 +158,9 @@ export default function CheckoutPage() {
     const [name, setName] = useState(saved.name ?? '');
     const [password, setPassword] = useState('');
     const [cpf, setCpf] = useState('');
+    const [phone, setPhone] = useState('');
+    const [whatsAppOptIn, setWhatsAppOptIn] = useState(false);
+    const [phoneError, setPhoneError] = useState<string | undefined>();
     const [fieldError, setFieldError] = useState<{ field: 'email' | 'name' | 'password' | 'cpf' | 'form'; message: string } | null>(null);
     const [cpfTaken, setCpfTaken] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -352,10 +357,12 @@ export default function CheckoutPage() {
 
     const register = async () => {
         setBusy(true);
+        setPhoneError(undefined);
         setCpfTaken(false);
         try {
             const res = await api.post<{ access_token: string }>('/register', {
                 email: email.trim().toLowerCase(), password, name: name.trim(), cpf: cleanCpf(cpf), terms_accepted: true, terms_version: LEGAL_VERSION,
+                phone: phoneOut(phone), whatsapp_opt_in: Boolean(phoneOut(phone)) && whatsAppOptIn,
             });
             if (promo) {
                 // The confirmation link may open in another tab: it offers the way back here
@@ -368,7 +375,8 @@ export default function CheckoutPage() {
         } catch (err) {
             const status = (err as { response?: { status?: number } }).response?.status;
             const message = apiError(err, 'Não foi possível concluir seu cadastro.');
-            if (status === 409 && message.includes('CPF')) setCpfTaken(true);
+            if (status === 422 && message.includes('WhatsApp')) setPhoneError(message);
+            else if (status === 409 && message.includes('CPF')) setCpfTaken(true);
             else if (status === 409) { setEmailExists(true); toast.info('Este email já tem conta: entre com a sua senha.'); goTo('login_password'); }
             else setFieldError({ field: compact ? 'cpf' : 'form', message });
         } finally {
@@ -432,6 +440,7 @@ export default function CheckoutPage() {
         }
     };
 
+    const whatsAppField = <WhatsAppOptIn id="checkout-whatsapp" phone={phone} onPhone={setPhone} optIn={whatsAppOptIn} onOptIn={setWhatsAppOptIn} error={phoneError} />;
     const fe = (field: 'email' | 'name' | 'password' | 'cpf') => (fieldError?.field === field ? fieldError.message : null);
     const editName = (v: string) => { setName(v); setFieldError(null); };
     const editPassword = (v: string) => { setPassword(v); setFieldError(null); };
@@ -500,11 +509,13 @@ export default function CheckoutPage() {
                     )}
                     {step === 'cpf' && (
                         <CpfStep cpf={cpf} onCpf={editCpf} error={fe('cpf')} taken={cpfTaken ? { onOtherEmail: otherEmail } : null} busy={busy}
-                            onSubmit={e => { e.preventDefault(); if (isValidCpf(cpf)) void register(); else setFieldError({ field: 'cpf', message: 'Confira os números: este CPF não é válido.' }); }} />
+                            onSubmit={e => { e.preventDefault(); if (isValidCpf(cpf)) void register(); else setFieldError({ field: 'cpf', message: 'Confira os números: este CPF não é válido.' }); }}
+                            whatsapp={whatsAppField} />
                     )}
                     {step === 'details' && (
                         <DetailsStep email={email} name={name} onName={editName} password={password} onPassword={editPassword} cpf={cpf} onCpf={editCpf}
-                            error={fieldError} taken={cpfTaken ? { onOtherEmail: otherEmail } : null} busy={busy} onOtherEmail={otherEmail} onSubmit={handleDetails} />
+                            error={fieldError} taken={cpfTaken ? { onOtherEmail: otherEmail } : null} busy={busy} onOtherEmail={otherEmail} onSubmit={handleDetails}
+                            whatsapp={whatsAppField} />
                     )}
                     {step === 'summary' && (promo ? (
                         <PromoSummary listing={listing} code={code} onCode={setCode} email={me?.email ?? email} unverified={unverified}

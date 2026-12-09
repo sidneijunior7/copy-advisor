@@ -513,6 +513,7 @@ export type Me = {
     cpf?: string | null; broker?: BrokerChoice | null; broker_other?: string | null; advisor?: string | null; advisor_unknown?: boolean;
     email_verified: boolean; email_enabled: boolean;
     closure_requested_at?: string | null; // The holder asked to close the account (privacy.py)
+    phone?: string | null; whatsapp_opt_in?: boolean; funnel_emails?: boolean; // The funnel's consents (funnel.py)
     seller?: SellerOwn | null; // A trader's: who sells its portfolios, as typed
 };
 

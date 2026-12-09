@@ -59,6 +59,11 @@ class User(Base):
     credential_checked_at = Column(DateTime, nullable=True)
     credential_checked_by = Column(Integer, nullable=True) # The admin who checked it
     credential_note = Column(String(255), nullable=True) # Why it was refused, or what was seen when checked
+    # The sales funnel (funnel.py): a WhatsApp given at sign-up (digits, with the country code), the consent to be
+    # messaged there, and the stop of the funnel's emails (the link at their end)
+    phone = Column(String(16), nullable=True)
+    whatsapp_opt_in_at = Column(DateTime, nullable=True)
+    funnel_stopped_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     strategies = relationship("Strategy", back_populates="owner")

@@ -10,7 +10,7 @@ import urllib.request
 from collections import deque
 from contextlib import asynccontextmanager
 from typing import Dict, Optional, Tuple
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Depends, HTTPException, status
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Depends, HTTPException, Header, status
 from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
@@ -43,6 +43,7 @@ import payments
 import performance
 import promos
 import leads
+import funnel
 import privacy
 
 observability.setup("api")
@@ -1203,6 +1204,8 @@ class RegisterRequest(BaseModel):
     advisor_unknown: bool = False
     terms_accepted: bool = False  # The sign-up screens show the Terms of Use and the Privacy Policy
     terms_version: Optional[str] = Field(default=None, max_length=16, pattern=r"^\d+(\.\d+)*$")  # The one on screen
+    phone: Optional[str] = Field(default=None, max_length=30)  # The WhatsApp, optional (funnel.py)
+    whatsapp_opt_in: bool = False  # Its own box: may the Trademetric message that number
 
 
 class ClaimRequest(BaseModel):
@@ -1246,6 +1249,7 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
         raise HTTPException(status_code=422, detail="Aceite os Termos de Uso e a Política de Privacidade para criar a conta")
     try:
         cpf = auth.clean_cpf(data.cpf)
+        phone = funnel.clean_phone(data.phone)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     signup_limiter.fail(f"signup:{ip}")
@@ -1255,7 +1259,8 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
         raise HTTPException(status_code=409, detail="Este CPF já está cadastrado")
     user = models.User(email=email, name=(data.name or "").strip() or None, password_hash=auth.get_password_hash(data.password),
                        cpf=cpf, role="CLIENT", status="active", terms_accepted_at=datetime.datetime.utcnow(),
-                       terms_version=data.terms_version or privacy.TERMS_VERSION, terms_ip=ip[:45])
+                       terms_version=data.terms_version or privacy.TERMS_VERSION, terms_ip=ip[:45], phone=phone,
+                       whatsapp_opt_in_at=datetime.datetime.utcnow() if phone and data.whatsapp_opt_in else None)
     marketplace.apply_broker(user, marketplace.BrokerIn(broker=data.broker, broker_other=data.broker_other,
                                                         advisor=data.advisor, advisor_unknown=data.advisor_unknown))
     db.add(user)
@@ -1839,6 +1844,8 @@ def my_account(current_user: models.User = Depends(get_current_user)):
             "advisor": current_user.advisor, "advisor_unknown": bool(current_user.advisor_unknown),
             "email_verified": current_user.email_verified_at is not None, "email_enabled": mailer.enabled(),
             "closure_requested_at": current_user.closure_requested_at,
+            "phone": current_user.phone, "whatsapp_opt_in": current_user.whatsapp_opt_in_at is not None,
+            "funnel_emails": current_user.funnel_stopped_at is None,
             "seller": marketplace.seller_own(current_user) if current_user.role == "MANAGER" else None}
 
 @app.put("/me/profile")
@@ -1852,6 +1859,29 @@ def update_profile(data: marketplace.Profile, current_user: models.User = Depend
         current_user.instagram_url = data.instagram_url
     db.commit()
     marketplace.clear_cache()
+    return my_account(current_user)
+
+class ContactIn(BaseModel):
+    phone: Optional[str] = Field(default=None, max_length=30)
+    whatsapp_opt_in: bool = False
+    funnel_emails: bool = True  # The tips and news by email (funnel.py); the account's own emails always go
+
+@app.put("/me/contact")
+def update_contact(data: ContactIn, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The client's WhatsApp and what it agrees to receive: the consent is given and taken back here too."""
+    client_only(current_user)
+    try:
+        phone = funnel.clean_phone(data.phone)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    now = datetime.datetime.utcnow()
+    current_user.phone = phone
+    if not (phone and data.whatsapp_opt_in):
+        current_user.whatsapp_opt_in_at = None
+    elif current_user.whatsapp_opt_in_at is None:
+        current_user.whatsapp_opt_in_at = now
+    current_user.funnel_stopped_at = None if data.funnel_emails else (current_user.funnel_stopped_at or now)
+    db.commit()
     return my_account(current_user)
 
 # --- Privacy (privacy.py): the holder's own data ---
@@ -2144,11 +2174,52 @@ class LeadStopIn(BaseModel):
 def stop_lead_emails(data: LeadStopIn, request: Request, db: Session = Depends(get_db)):
     """The link at the end of a checkout reminder."""
     check_not_limited("token", request)
-    if not leads.stop(db, data.token, datetime.datetime.utcnow()):
+    now = datetime.datetime.utcnow()
+    if not (funnel.stop(db, data.token, now) or leads.stop(db, data.token, now)):
         failure_limiter.fail(f"token:{client_ip(request)}")
         raise HTTPException(status_code=404, detail="Link inválido")
     db.commit()
     return {"message": "Pronto: você não recebe mais estes emails"}
+
+# --- The sales funnel, for n8n (funnel.py) ---
+
+def funnel_caller(request: Request, x_funnel_key: Optional[str] = Header(default=None)):
+    """n8n, with FUNNEL_API_KEY. Without the variable the routes do not exist; a wrong key counts as a failure."""
+    if funnel.api_key() is None:
+        raise HTTPException(status_code=404)
+    check_not_limited("funnel", request)
+    if not funnel.key_ok(x_funnel_key):
+        failure_limiter.fail(f"funnel:{client_ip(request)}")
+        raise HTTPException(status_code=401)
+
+class FunnelEmailIn(BaseModel):
+    user_id: int
+    subject: str = Field(min_length=1, max_length=150, pattern=hosting.ONE_LINE)
+    body: str = Field(min_length=1, max_length=8000)
+
+class FunnelOptoutIn(BaseModel):
+    phone: str = Field(min_length=8, max_length=30)
+
+@app.get("/integrations/funnel/users", dependencies=[Depends(funnel_caller)])
+def funnel_users(days: int = 30, db: Session = Depends(get_db)):
+    """Where each recent client is in the funnel."""
+    return {"now": datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z",
+            "users": funnel.snapshot(db, datetime.datetime.utcnow(), days)}
+
+@app.post("/integrations/funnel/email", dependencies=[Depends(funnel_caller)])
+def funnel_email(data: FunnelEmailIn, db: Session = Depends(get_db)):
+    """One funnel email, sent by the Mirror with the link that stops them."""
+    sent, reason = funnel.send_email(db, data.user_id, data.subject, data.body)
+    if sent:
+        logger.info(f"Funnel email '{data.subject}' queued to client {data.user_id}")
+    return {"sent": sent, "reason": reason}
+
+@app.post("/integrations/funnel/whatsapp-optout", dependencies=[Depends(funnel_caller)])
+def funnel_whatsapp_optout(data: FunnelOptoutIn, db: Session = Depends(get_db)):
+    """Whoever answered SAIR on WhatsApp."""
+    count = funnel.whatsapp_optout(db, data.phone, datetime.datetime.utcnow())
+    db.commit()
+    return {"accounts": count}
 
 @app.post("/api/marketplace/{slug}/redeem")
 def redeem_promo(slug: str, data: promos.RedeemIn, request: Request, current_user: models.User = Depends(get_current_user),

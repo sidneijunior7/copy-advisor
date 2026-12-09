@@ -131,8 +131,10 @@ export function NameStep({ email, name, onName, password, onPassword, error, onO
     );
 }
 
-export function CpfStep({ cpf, onCpf, error, taken, busy, onSubmit }: {
+// whatsapp: the optional WhatsApp and its consent (components/WhatsAppOptIn), under the last field
+export function CpfStep({ cpf, onCpf, error, taken, busy, onSubmit, whatsapp }: {
     cpf: string; onCpf: (v: string) => void; error: string | null; taken: CpfTaken | null; busy: boolean; onSubmit: (e: FormEvent) => void;
+    whatsapp?: ReactNode;
 }) {
     return (
         <Step>
@@ -142,6 +144,7 @@ export function CpfStep({ cpf, onCpf, error, taken, busy, onSubmit }: {
                     <Input id="checkout-cpf" inputMode="numeric" autoComplete="off" value={cpf} onChange={e => onCpf(formatCpf(e.target.value))}
                         placeholder="000.000.000-00" className="h-12 font-mono text-base tracking-wider" autoFocus />
                 </Field>
+                {whatsapp}
                 {taken && <CpfTakenBox taken={taken} />}
                 <FormCta loading={busy}>Criar conta e revisar {!busy && <ArrowRight />}</FormCta>
                 <TermsNotice className="sm:text-right" />
@@ -151,10 +154,10 @@ export function CpfStep({ cpf, onCpf, error, taken, busy, onSubmit }: {
 }
 
 // A wide screen asks the three at once, the password and the CPF side by side
-export function DetailsStep({ email, name, onName, password, onPassword, cpf, onCpf, error, taken, busy, onOtherEmail, onSubmit }: {
+export function DetailsStep({ email, name, onName, password, onPassword, cpf, onCpf, error, taken, busy, onOtherEmail, onSubmit, whatsapp }: {
     email: string; name: string; onName: (v: string) => void; password: string; onPassword: (v: string) => void;
     cpf: string; onCpf: (v: string) => void; error: FieldError; taken: CpfTaken | null; busy: boolean;
-    onOtherEmail: () => void; onSubmit: (e: FormEvent) => void;
+    onOtherEmail: () => void; onSubmit: (e: FormEvent) => void; whatsapp?: ReactNode;
 }) {
     const of = (field: string) => (error?.field === field ? error.message : undefined);
     return (
@@ -176,6 +179,7 @@ export function DetailsStep({ email, name, onName, password, onPassword, cpf, on
                             placeholder="000.000.000-00" className="h-12 font-mono text-base tracking-wider" />
                     </Field>
                 </div>
+                {whatsapp}
                 {taken && <CpfTakenBox taken={taken} />}
                 {error?.field === 'form' && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
                 <FormCta loading={busy}>Criar conta e revisar {!busy && <ArrowRight />}</FormCta>
