@@ -9,7 +9,9 @@ const HOURS = { from: 8, to: 21 };     // Brasília time: nothing goes out at ni
 const MAX_PER_RUN = 100;
 
 const H = 3600 * 1000, D = 24 * H;
-const ago = (iso, now) => (iso ? now - Date.parse(iso) : Infinity);
+// A date the Mirror once wrote as 2026-12-09T00:12:49+00:00Z is still read (the offset wins)
+const parse = iso => Date.parse(String(iso).replace(/([+-]\d\d:\d\d)Z$/, '$1'));
+const ago = (iso, now) => (iso ? now - parse(iso) : Infinity);
 const hi = u => (u.first_name ? `Olá, ${u.first_name}!` : 'Olá!');
 const RISK = 'Resultados passados não garantem resultados futuros. Operar na bolsa envolve risco de perda.';
 
@@ -173,6 +175,6 @@ function decide(users, sent, now) {
 if (typeof $ !== 'undefined') {
     const snapshot = $('Buscar clientes').first().json;
     const sent = $('Já enviados').all().map(i => i.json).filter(s => s.user_id);
-    return decide(snapshot.users || [], sent, Date.parse(snapshot.now) || Date.now()).map(json => ({ json }));
+    return decide(snapshot.users || [], sent, parse(snapshot.now) || Date.now()).map(json => ({ json }));
 }
 if (typeof module !== 'undefined') module.exports = { decide, RULES };

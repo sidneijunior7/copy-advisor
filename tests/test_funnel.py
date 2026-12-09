@@ -251,3 +251,11 @@ def test_export_and_closure_cover_the_phone(client):
         privacy.close(db, user, datetime.datetime.utcnow())
         assert user.phone is None and user.whatsapp_opt_in_at is None
         db.rollback()  # A closed account would count in the other suites' purge
+
+
+def test_dates_with_a_zone_come_out_as_plain_utc():
+    """Some production columns are timestamptz: the snapshot must still give n8n a date it can read."""
+    aware = datetime.datetime(2026, 12, 9, 13, 12, 49, tzinfo=datetime.timezone(datetime.timedelta(hours=-3)))
+    assert funnel._iso(aware) == "2026-12-09T16:12:49Z"
+    assert funnel._iso(datetime.datetime(2026, 12, 9, 16, 12, 49, 123)) == "2026-12-09T16:12:49Z"
+    assert funnel._utc(aware) < datetime.datetime(2026, 12, 9, 17)  # Compares with naive UTC without raising

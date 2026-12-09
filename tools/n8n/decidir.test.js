@@ -37,4 +37,7 @@ out = decide(users, [{ user_id: 1, passo: 'boas_vindas', canal: 'whatsapp' }], n
 assert.equal(out.find(o => o.user_id === 1), undefined, 'email welcome waits 30 min');
 // Night: nothing
 assert.equal(decide(users, [], Date.parse('2026-12-10T02:00:00Z')).length, 0);
+// The production snapshot once wrote zoned dates with a Z after the offset
+const odd = { ...base, id: 11, created_at: iso(now - 2 * H).replace('Z', '+00:00Z') };
+assert.equal(decide([odd], [], now)[0].passo, 'boas_vindas');
 console.log('ok', decide(users, [], now).length, 'messages');

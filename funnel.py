@@ -120,7 +120,15 @@ def send_email(db: Session, user_id: int, subject: str, body: str) -> Tuple[bool
 
 # --- Where each client is ---
 
+def _utc(t: Optional[datetime.datetime]) -> Optional[datetime.datetime]:
+    """Naive UTC, whatever the column gave: some production columns are timestamptz and come with a zone."""
+    if t is not None and t.tzinfo is not None:
+        t = t.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return t
+
+
 def _iso(t: Optional[datetime.datetime]) -> Optional[str]:
+    t = _utc(t)
     return t.replace(microsecond=0).isoformat() + "Z" if t else None
 
 
@@ -166,16 +174,16 @@ def snapshot(db: Session, now: datetime.datetime, days: int = 30) -> List[dict]:
     out = []
     for u in users:
         lics = licenses.get(u.id, [])
-        active = [l for l in lics if l.is_active and (l.expires_at is None or l.expires_at > now)]
-        ended_at = [t for l in lics if l not in active for t in (l.revoked_at or l.expires_at,) if t]
+        active = [l for l in lics if l.is_active and (l.expires_at is None or _utc(l.expires_at) > now)]
+        ended_at = [_utc(t) for l in lics if l not in active for t in (l.revoked_at or l.expires_at,) if t]
         stage = "subscriber" if active else ("churned" if lics else "lead")
 
         # The checkout: begun (the simulator's email, or a Stripe page opened) and not paid. The latest one names
         # the portfolio
-        tries = [(s.created_at, s.listing) for s in subs.get(u.id, []) if s.status == "pending" and s.created_at]
+        tries = [(_utc(s.created_at), s.listing) for s in subs.get(u.id, []) if s.status == "pending" and s.created_at]
         lead = checkouts.get(u.id)
         if lead is not None and lead.converted_at is None and lead.updated_at:
-            tries.append((lead.updated_at, lead.listing))
+            tries.append((_utc(lead.updated_at), lead.listing))
         started_at, listing = max(tries, key=lambda t: t[0]) if tries else (None, None)
         out.append({
             "id": u.id,
@@ -192,7 +200,7 @@ def snapshot(db: Session, now: datetime.datetime, days: int = 30) -> List[dict]:
             "lessons_total": len(official),
             "checkout_started_at": _iso(started_at) if stage == "lead" else None,
             "checkout_listing": {"title": listing.title, "slug": listing.slug} if listing is not None and stage == "lead" else None,
-            "subscribed_at": _iso(min(l.created_at for l in lics if l.created_at)) if any(l.created_at for l in lics) else None,
+            "subscribed_at": _iso(min(_utc(l.created_at) for l in lics if l.created_at)) if any(l.created_at for l in lics) else None,
             "pending_connection": any(l.client_mt5_login is None for l in active),
             "cancel_scheduled": any(s.status == "approved" and s.stripe_cancel_at_period_end for s in subs.get(u.id, [])),
             "churned_at": _iso(max(ended_at)) if stage == "churned" and ended_at else None,
