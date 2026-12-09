@@ -50,20 +50,28 @@ def link(*names):
 CONTATOS_JS = r"""// The snapshot as rows of funil_contatos (MySQL DATETIME in UTC)
 const dt = iso => (iso ? iso.replace('T', ' ').replace('Z', '').slice(0, 19) : null);
 const users = $('Buscar clientes').first().json.users || [];
+const o = (u, a, b) => {
+  const x = u.origin || {};
+  return [x[a], b ? x[b] : null].filter(Boolean).join(' / ').slice(0, 150) || null;
+};
 return users.map(u => ({ json: { row: [
   u.id, u.first_name || null, u.phone || null, u.whatsapp_opt_in ? 1 : 0, u.emails_stopped ? 1 : 0, u.stage,
   u.lessons_done || 0, u.lessons_total || 0, dt(u.checkout_started_at), u.checkout_listing ? u.checkout_listing.title : null,
   dt(u.subscribed_at), u.pending_connection ? 1 : 0, dt(u.churned_at), dt(u.created_at),
+  // Where the client came from (the Mirror keeps the campaign of the sign-up link)
+  o(u, 'source', 'medium'), o(u, 'campaign'), o(u, 'ad_id', 'content'),
 ] } }));"""
 
 UPSERT = """INSERT INTO funil_contatos (user_id, nome, telefone, whatsapp_opt_in, emails_parados, etapa, aulas_feitas,
-  aulas_total, checkout_em, checkout_portfolio, assinou_em, falta_conectar, cancelou_em, cadastro_em)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+  aulas_total, checkout_em, checkout_portfolio, assinou_em, falta_conectar, cancelou_em, cadastro_em, origem,
+  origem_campanha, origem_anuncio)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 ON DUPLICATE KEY UPDATE nome = VALUES(nome), telefone = VALUES(telefone), whatsapp_opt_in = VALUES(whatsapp_opt_in),
   emails_parados = VALUES(emails_parados), etapa = VALUES(etapa), aulas_feitas = VALUES(aulas_feitas),
   aulas_total = VALUES(aulas_total), checkout_em = VALUES(checkout_em), checkout_portfolio = VALUES(checkout_portfolio),
   assinou_em = VALUES(assinou_em), falta_conectar = VALUES(falta_conectar), cancelou_em = VALUES(cancelou_em),
-  cadastro_em = VALUES(cadastro_em), atualizado_em = NOW()"""
+  cadastro_em = VALUES(cadastro_em), origem = VALUES(origem), origem_campanha = VALUES(origem_campanha),
+  origem_anuncio = VALUES(origem_anuncio), atualizado_em = NOW()"""
 
 LIMPEZA = """DELETE FROM funil_contatos WHERE atualizado_em < NOW() - INTERVAL 120 DAY"""
 
@@ -170,9 +178,12 @@ if __name__ == "__main__":
     status, existing = call("GET", "/workflows?limit=250")
     match = next((w for w in (existing or {}).get("data", []) if w["name"] == NAME), None)
     if match:
-        if match.get("active"):
-            sys.exit("The workflow is active: deactivate it in n8n before updating")
+        if match.get("active") and "--publish" not in sys.argv:
+            sys.exit("The workflow is active: pass --publish to update and publish it")
         status, out = call("PUT", f"/workflows/{match['id']}", wf)
+        if status < 300 and match.get("active"):
+            status, out = call("POST", f"/workflows/{match['id']}/activate")
+            print("published", status)
     else:
         status, out = call("POST", "/workflows", wf)
-    print(status, out.get("id") if isinstance(out, dict) else out, "(inactive)")
+    print(status, out.get("id") if isinstance(out, dict) else out)

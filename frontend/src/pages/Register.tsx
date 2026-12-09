@@ -13,6 +13,7 @@ import { Field, Input } from '../components/ui/Field';
 import { LEGAL_VERSION } from '../lib/company';
 import { pixel } from '../lib/metaPixel';
 import { apiError, safeNext } from '../lib/utils';
+import { signupOrigin } from '../lib/origin';
 
 type RegisterForm = { email: string; password: string };
 
@@ -36,7 +37,7 @@ export default function Register() {
             const whatsapp = phoneOut(phone);
             const res = await api.post('/register', {
                 email: data.email.trim(), password: data.password, terms_accepted: true, terms_version: LEGAL_VERSION,
-                phone: whatsapp, whatsapp_opt_in: Boolean(whatsapp) && optIn,
+                phone: whatsapp, whatsapp_opt_in: Boolean(whatsapp) && optIn, origin: signupOrigin(),
             });
             login(res.data.access_token);
             pixel('CompleteRegistration');

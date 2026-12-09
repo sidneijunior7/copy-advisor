@@ -10,6 +10,7 @@ n8n reaches /integrations/funnel/* with FUNNEL_API_KEY in the X-Funnel-Key heade
 routes do not exist (404).
 """
 import datetime
+import json
 import hashlib
 import hmac
 import os
@@ -53,6 +54,34 @@ def clean_phone(raw: Optional[str]) -> Optional[str]:
     if not 10 <= len(digits) <= 15:
         raise ValueError("Informe o WhatsApp com DDD, por exemplo (11) 91234-5678")
     return digits
+
+
+# --- Where the client came from ---
+
+ORIGIN_FIELDS = {"source": 100, "medium": 100, "campaign": 150, "content": 150, "term": 100, "fbclid": 255,
+                 "ad_id": 40, "landing": 200, "referrer": 120, "seen_at": 40}
+
+
+def clean_origin(raw) -> Optional[str]:
+    """The campaign the sign-up page saw (lib/origin.ts), as JSON for users.signup_origin: only the known fields,
+    one line each, cut to their size. None when there is nothing."""
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    for name, size in ORIGIN_FIELDS.items():
+        value = raw.get(name)
+        if isinstance(value, (str, int)) and not isinstance(value, bool):
+            value = " ".join(str(value).split())[:size]
+            if value:
+                out[name] = value
+    return json.dumps(out, ensure_ascii=False) if out else None
+
+
+def origin_of(user) -> Optional[dict]:
+    try:
+        return json.loads(user.signup_origin) if user.signup_origin else None
+    except ValueError:
+        return None
 
 
 def phone_variants(digits: str) -> List[str]:
@@ -162,6 +191,13 @@ def snapshot(db: Session, now: datetime.datetime, days: int = 30) -> List[dict]:
     if not ids:
         return []
     users = db.query(models.User).filter(models.User.id.in_(ids), clients, open_account).all()
+    return describe(db, users, now)
+
+
+def describe(db: Session, users: List[models.User], now: datetime.datetime) -> List[dict]:
+    """Where each of these clients is in the funnel."""
+    if not users:
+        return []
     ids = [u.id for u in users]
 
     official = [r[0] for r in db.query(models.EduLesson.id).join(models.EduModule, models.EduModule.id == models.EduLesson.module_id)
@@ -216,5 +252,41 @@ def snapshot(db: Session, now: datetime.datetime, days: int = 30) -> List[dict]:
             "pending_connection": any(l.client_mt5_login is None for l in active),
             "cancel_scheduled": any(s.status == "approved" and s.stripe_cancel_at_period_end for s in subs.get(u.id, [])),
             "churned_at": _iso(max(ended_at)) if stage == "churned" and ended_at else None,
+            "origin": origin_of(u),
         })
     return out
+
+
+# --- For the WhatsApp attendant: who is writing, and what the Mirror says about itself ---
+
+CONTACT_FIELDS = ("first_name", "stage", "email_verified", "lessons_done", "lessons_total", "checkout_listing",
+                  "subscribed_at", "pending_connection", "cancel_scheduled", "churned_at", "created_at")
+
+
+def contact(db: Session, raw_phone: str, now: datetime.datetime) -> Optional[dict]:
+    """The Mirror account of whoever wrote from this number (they wrote to us, so no consent is needed to look):
+    only what helps the attendant help them, never the email nor the CPF. None when no account has that number."""
+    try:
+        digits = clean_phone(raw_phone)
+    except ValueError:
+        return None
+    if digits is None:
+        return None
+    users = (db.query(models.User).filter(models.User.phone.in_(phone_variants(digits)), models.User.role == "CLIENT",
+                                          models.User.closed_at.is_(None)).order_by(models.User.created_at.desc()).all())
+    if not users:
+        return None
+    found = describe(db, users[:1], now)[0]
+    return {k: found[k] for k in CONTACT_FIELDS}
+
+
+def knowledge(db: Session) -> dict:
+    """The Trademetric's own published FAQ and the portfolios on sale (name and address only: the attendant points,
+    it does not recommend), for the WhatsApp attendant to answer from."""
+    faqs = (db.query(models.EduFaq).filter(models.EduFaq.manager_id.is_(None), models.EduFaq.published.is_(True))
+            .order_by(models.EduFaq.position, models.EduFaq.id).all())
+    listings = (db.query(models.Listing).filter(models.Listing.status == "published")
+                .order_by(models.Listing.title).all())
+    base = mailer.public_url()
+    return {"faq": [{"question": f.question, "answer": f.answer} for f in faqs],
+            "portfolios": [{"title": l.title, "url": f"{base}/marketplace/{l.slug}"} for l in listings]}

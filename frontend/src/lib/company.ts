@@ -10,5 +10,5 @@ export const COMPANY = {
 
 // The version of the Terms of Use and of the Privacy Policy on the site. The sign-up sends it, and the API keeps
 // which one each user accepted: bump it, with privacy.TERMS_VERSION, whenever either text changes
-export const LEGAL_VERSION = '1.2';
+export const LEGAL_VERSION = '1.3';
 export const LEGAL_DATE = '9 de dezembro de 2026';

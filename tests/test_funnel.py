@@ -282,3 +282,54 @@ def test_an_alert_goes_to_the_team_only(client, key, outbox):
     assert client.post("/integrations/funnel/alert", headers=key,
                        json={"subject": "Duas\nlinhas", "body": "x"}).status_code == 422
     assert client.post("/integrations/funnel/alert", json={"subject": "x", "body": "x"}).status_code == 401
+
+
+# --- Where the client came from ---
+
+def test_sign_up_keeps_the_campaign(client, key):
+    email, _ = sign_up(client, origin={"source": "facebook", "medium": "paid", "campaign": "aulas-gratis",
+                                       "fbclid": "IwAR0abc", "landing": "/cadastro", "referrer": "l.facebook.com",
+                                       "unknown": "ignored", "content": "  video\n1  "})
+    origin = snapshot_of(client, key, email)["origin"]
+    assert origin == {"source": "facebook", "medium": "paid", "campaign": "aulas-gratis", "fbclid": "IwAR0abc",
+                      "landing": "/cadastro", "referrer": "l.facebook.com", "content": "video 1"}
+
+
+def test_sign_up_without_a_campaign(client, key):
+    email, _ = sign_up(client)
+    assert snapshot_of(client, key, email)["origin"] is None
+    email, _ = sign_up(client, origin={"source": "", "medium": None, "campaign": True})
+    assert snapshot_of(client, key, email)["origin"] is None
+
+
+def test_origin_is_cut_to_size():
+    out = funnel.clean_origin({"campaign": "x" * 500, "ad_id": 120211234567890123})
+    assert out and '"ad_id": "120211234567890123"' in out and len(out) < 300
+    assert funnel.clean_origin("not a dict") is None
+
+
+# --- For the WhatsApp attendant ---
+
+def test_contact_finds_the_account_by_its_whatsapp(client, key):
+    email, _ = sign_up(client, phone="(11) 98765-4321")
+    r = client.get("/integrations/funnel/contact", params={"phone": "5511987654321"}, headers=key)
+    account = r.json()["account"]
+    assert account["first_name"] == "Maria" and account["stage"] == "lead"
+    assert "email" not in account and "phone" not in account
+    # The number without the ninth digit, as WhatsApp sometimes sends it
+    assert client.get("/integrations/funnel/contact", params={"phone": "551187654321"}, headers=key).json()["account"]
+    assert client.get("/integrations/funnel/contact", params={"phone": "5511900000000"}, headers=key).json() == {"account": None}
+    assert client.get("/integrations/funnel/contact", params={"phone": "5511987654321"}).status_code == 401
+
+
+def test_knowledge_has_only_the_official_published_faq(client, key):
+    db = database.SessionLocal()
+    try:
+        tag = uuid.uuid4().hex[:6]
+        db.add_all([models.EduFaq(question=f"Oficial {tag}?", answer="Sim.", published=True, position=0),
+                    models.EduFaq(question=f"Rascunho {tag}?", answer="Não.", published=False, position=1)])
+        db.commit()
+    finally:
+        db.close()
+    questions = [f["question"] for f in client.get("/integrations/funnel/knowledge", headers=key).json()["faq"]]
+    assert f"Oficial {tag}?" in questions and f"Rascunho {tag}?" not in questions

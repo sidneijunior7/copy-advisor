@@ -30,6 +30,7 @@ import WhatsAppOptIn from '../../components/WhatsAppOptIn';
 import { phoneOut } from '../../lib/phone';
 import { COOKIES_PATH, CookiePreferencesButton } from '../../components/CookieBanner';
 import { PaySummary, PromoSummary } from './checkout/SummaryStep';
+import { signupOrigin } from '../../lib/origin';
 import {
     STAGE_LABELS, buildFlow, buildStages, progressOf, resolveStep, stageOf, type StageId, type StepId,
 } from './checkout/flow';
@@ -362,7 +363,7 @@ export default function CheckoutPage() {
         try {
             const res = await api.post<{ access_token: string }>('/register', {
                 email: email.trim().toLowerCase(), password, name: name.trim(), cpf: cleanCpf(cpf), terms_accepted: true, terms_version: LEGAL_VERSION,
-                phone: phoneOut(phone), whatsapp_opt_in: Boolean(phoneOut(phone)) && whatsAppOptIn,
+                phone: phoneOut(phone), whatsapp_opt_in: Boolean(phoneOut(phone)) && whatsAppOptIn, origin: signupOrigin(),
             });
             if (promo) {
                 // The confirmation link may open in another tab: it offers the way back here

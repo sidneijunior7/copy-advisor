@@ -69,7 +69,7 @@
     -100
    ],
    "parameters": {
-    "jsCode": "// The snapshot as rows of funil_contatos (MySQL DATETIME in UTC)\nconst dt = iso => (iso ? iso.replace('T', ' ').replace('Z', '').slice(0, 19) : null);\nconst users = $('Buscar clientes').first().json.users || [];\nreturn users.map(u => ({ json: { row: [\n  u.id, u.first_name || null, u.phone || null, u.whatsapp_opt_in ? 1 : 0, u.emails_stopped ? 1 : 0, u.stage,\n  u.lessons_done || 0, u.lessons_total || 0, dt(u.checkout_started_at), u.checkout_listing ? u.checkout_listing.title : null,\n  dt(u.subscribed_at), u.pending_connection ? 1 : 0, dt(u.churned_at), dt(u.created_at),\n] } }));"
+    "jsCode": "// The snapshot as rows of funil_contatos (MySQL DATETIME in UTC)\nconst dt = iso => (iso ? iso.replace('T', ' ').replace('Z', '').slice(0, 19) : null);\nconst users = $('Buscar clientes').first().json.users || [];\nconst o = (u, a, b) => {\n  const x = u.origin || {};\n  return [x[a], b ? x[b] : null].filter(Boolean).join(' / ').slice(0, 150) || null;\n};\nreturn users.map(u => ({ json: { row: [\n  u.id, u.first_name || null, u.phone || null, u.whatsapp_opt_in ? 1 : 0, u.emails_stopped ? 1 : 0, u.stage,\n  u.lessons_done || 0, u.lessons_total || 0, dt(u.checkout_started_at), u.checkout_listing ? u.checkout_listing.title : null,\n  dt(u.subscribed_at), u.pending_connection ? 1 : 0, dt(u.churned_at), dt(u.created_at),\n  // Where the client came from (the Mirror keeps the campaign of the sign-up link)\n  o(u, 'source', 'medium'), o(u, 'campaign'), o(u, 'ad_id', 'content'),\n] } }));"
    }
   },
   {
@@ -82,7 +82,7 @@
    ],
    "parameters": {
     "operation": "executeQuery",
-    "query": "INSERT INTO funil_contatos (user_id, nome, telefone, whatsapp_opt_in, emails_parados, etapa, aulas_feitas,\n  aulas_total, checkout_em, checkout_portfolio, assinou_em, falta_conectar, cancelou_em, cadastro_em)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\nON DUPLICATE KEY UPDATE nome = VALUES(nome), telefone = VALUES(telefone), whatsapp_opt_in = VALUES(whatsapp_opt_in),\n  emails_parados = VALUES(emails_parados), etapa = VALUES(etapa), aulas_feitas = VALUES(aulas_feitas),\n  aulas_total = VALUES(aulas_total), checkout_em = VALUES(checkout_em), checkout_portfolio = VALUES(checkout_portfolio),\n  assinou_em = VALUES(assinou_em), falta_conectar = VALUES(falta_conectar), cancelou_em = VALUES(cancelou_em),\n  cadastro_em = VALUES(cadastro_em), atualizado_em = NOW()",
+    "query": "INSERT INTO funil_contatos (user_id, nome, telefone, whatsapp_opt_in, emails_parados, etapa, aulas_feitas,\n  aulas_total, checkout_em, checkout_portfolio, assinou_em, falta_conectar, cancelou_em, cadastro_em, origem,\n  origem_campanha, origem_anuncio)\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)\nON DUPLICATE KEY UPDATE nome = VALUES(nome), telefone = VALUES(telefone), whatsapp_opt_in = VALUES(whatsapp_opt_in),\n  emails_parados = VALUES(emails_parados), etapa = VALUES(etapa), aulas_feitas = VALUES(aulas_feitas),\n  aulas_total = VALUES(aulas_total), checkout_em = VALUES(checkout_em), checkout_portfolio = VALUES(checkout_portfolio),\n  assinou_em = VALUES(assinou_em), falta_conectar = VALUES(falta_conectar), cancelou_em = VALUES(cancelou_em),\n  cadastro_em = VALUES(cadastro_em), origem = VALUES(origem), origem_campanha = VALUES(origem_campanha),\n  origem_anuncio = VALUES(origem_anuncio), atualizado_em = NOW()",
     "options": {
      "queryReplacement": "={{ $json.row }}"
     }

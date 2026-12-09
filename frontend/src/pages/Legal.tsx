@@ -73,7 +73,8 @@ export function PrivacyPage() {
                     <li><strong>Registros de aceite:</strong> a data, a versão do texto e o endereço IP de quando você aceitou os Termos de Uso e esta Política, e a data em que confirmou a ciência dos riscos.</li>
                     <li><strong>Registros de acesso:</strong> endereço IP, data e hora do cadastro, de cada login e da renovação da sessão, por segurança e por exigência legal.</li>
                     <li><strong>Área Educacional:</strong> as aulas que você marcou como concluídas.</li>
-                    <li><strong>WhatsApp:</strong> o número, só se você informar. Com a sua autorização expressa, enviamos por ele orientações sobre o uso da plataforma e lembretes de uma contratação não concluída. Para parar, responda SAIR ou desmarque a opção na sua conta.</li>
+                    <li><strong>WhatsApp:</strong> o número, só se você informar. Com a sua autorização expressa, enviamos por ele orientações sobre o uso da plataforma e lembretes de uma contratação não concluída. Para parar, responda SAIR ou desmarque a opção na sua conta. Se você nos escrever pelo WhatsApp, usamos o número para encontrar a sua conta e responder sobre ela.</li>
+                    <li><strong>Origem do cadastro:</strong> a campanha do link que trouxe você até o cadastro (por exemplo, o anúncio ou a conversa no WhatsApp), para sabermos quais canais funcionam. Não identifica você fora da plataforma.</li>
                     <li><strong>E-mails de orientação:</strong> depois do cadastro, enviamos alguns e-mails para ajudar você a conhecer a plataforma (como começar pelas aulas e como funcionam os portfólios), conforme o que você já fez nela. Todo e-mail traz um link para parar de receber.</li>
                 </List>
                 <p>Não pedimos dados sensíveis, como os de saúde, origem racial, religião ou biometria.</p>
@@ -257,6 +258,7 @@ export function CookiePolicyPage() {
                     [<Name>tdm-checkout-…</Name>, 'Guarda o rascunho do checkout enquanto você assina um portfólio (armazenamento de sessão).', 'Até concluir a assinatura ou fechar a aba.'],
                     ...(MARKETING_OFFERED ? [[<Name>tdm-pixel-purchase</Name>, 'Só com os cookies de marketing permitidos: guarda o valor do plano escolhido para registrar a compra quando você volta da Stripe (armazenamento de sessão).', 'Até voltar da Stripe ou fechar a aba.']] : []),
                     [<Name>tdm-after-verify</Name>, 'Leva você de volta ao checkout depois de confirmar o e-mail.', 'Apagado quando você volta ao checkout.'],
+                    [<Name>tdm-origin</Name>, 'Guarda a campanha do link que trouxe você (por exemplo, o anúncio), para registrá-la no seu cadastro. Não contém dados pessoais e não é enviado a terceiros.', '30 dias, ou até você limpar o navegador.'],
                     [<Name>theme</Name>, 'Lembra o tema claro ou escuro.', 'Até você limpar o navegador.'],
                     [<Name>mirror:sidebar-rail</Name>, 'Lembra se o menu lateral está recolhido.', 'Até você limpar o navegador.'],
                     [<><Name>hosting-offer-later</Name>, <Name>hosting-offer-later-…</Name></>, 'Lembra que você pediu para ver a oferta da execução na nuvem mais tarde.', '7 dias, ou até você limpar o navegador.'],

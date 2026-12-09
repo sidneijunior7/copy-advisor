@@ -10,7 +10,7 @@ import urllib.request
 from collections import deque
 from contextlib import asynccontextmanager
 from typing import Dict, Optional, Tuple
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Depends, HTTPException, Header, status
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Depends, HTTPException, Header, Query, status
 from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
@@ -1206,6 +1206,7 @@ class RegisterRequest(BaseModel):
     terms_version: Optional[str] = Field(default=None, max_length=16, pattern=r"^\d+(\.\d+)*$")  # The one on screen
     phone: Optional[str] = Field(default=None, max_length=30)  # The WhatsApp, optional (funnel.py)
     whatsapp_opt_in: bool = False  # Its own box: may the Trademetric message that number
+    origin: Optional[dict] = None  # The campaign that brought the visitor (lib/origin.ts, funnel.clean_origin)
 
 
 class ClaimRequest(BaseModel):
@@ -1260,7 +1261,8 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
     user = models.User(email=email, name=(data.name or "").strip() or None, password_hash=auth.get_password_hash(data.password),
                        cpf=cpf, role="CLIENT", status="active", terms_accepted_at=datetime.datetime.utcnow(),
                        terms_version=data.terms_version or privacy.TERMS_VERSION, terms_ip=ip[:45], phone=phone,
-                       whatsapp_opt_in_at=datetime.datetime.utcnow() if phone and data.whatsapp_opt_in else None)
+                       whatsapp_opt_in_at=datetime.datetime.utcnow() if phone and data.whatsapp_opt_in else None,
+                       signup_origin=funnel.clean_origin(data.origin))
     marketplace.apply_broker(user, marketplace.BrokerIn(broker=data.broker, broker_other=data.broker_other,
                                                         advisor=data.advisor, advisor_unknown=data.advisor_unknown))
     db.add(user)
@@ -2224,6 +2226,16 @@ def funnel_alert(data: FunnelAlertIn, db: Session = Depends(get_db)):
     count = funnel.alert_team(db, data.subject, data.body)
     logger.info(f"Funnel alert '{data.subject}' sent to {count} team account(s)")
     return {"sent": count}
+
+@app.get("/integrations/funnel/contact", dependencies=[Depends(funnel_caller)])
+def funnel_contact(phone: str = Query(min_length=8, max_length=30), db: Session = Depends(get_db)):
+    """Who is writing on WhatsApp: their Mirror account, if any, for the attendant."""
+    return {"account": funnel.contact(db, phone, datetime.datetime.utcnow())}
+
+@app.get("/integrations/funnel/knowledge", dependencies=[Depends(funnel_caller)])
+def funnel_knowledge(db: Session = Depends(get_db)):
+    """The official FAQ and the portfolios on sale, for the WhatsApp attendant."""
+    return funnel.knowledge(db)
 
 @app.post("/integrations/funnel/whatsapp-optout", dependencies=[Depends(funnel_caller)])
 def funnel_whatsapp_optout(data: FunnelOptoutIn, db: Session = Depends(get_db)):

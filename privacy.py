@@ -22,7 +22,7 @@ import payments
 
 logger = logging.getLogger(__name__)
 
-TERMS_VERSION = "1.2"  # The Terms of Use and the Privacy Policy on the site: bump with the texts
+TERMS_VERSION = "1.3"  # The Terms of Use and the Privacy Policy on the site: bump with the texts
 LEAD_DAYS = 30  # A checkout lead that never became an account
 ACCESS_LOG_DAYS = 190  # Six months by law, with a margin: never less
 KEEP_CLOSED = datetime.timedelta(days=5 * 365)  # A closed account's records: defence in court and the regulator's
@@ -72,6 +72,7 @@ def export(db: Session, user: models.User, now: datetime.datetime) -> dict:
             "email": user.email, "name": user.name, "cpf": user.cpf, "role": user.role, "created_at": user.created_at,
             "email_verified_at": user.email_verified_at, "broker": user.broker, "broker_other": user.broker_other,
             "phone": user.phone, "whatsapp_opt_in_at": user.whatsapp_opt_in_at, "funnel_emails_stopped_at": user.funnel_stopped_at,
+            "signup_origin": user.signup_origin,
             "advisor": user.advisor, "advisor_unknown": bool(user.advisor_unknown),
             "terms_accepted_at": user.terms_accepted_at, "terms_version": user.terms_version,
             "terms_ip": user.terms_ip, "closure_requested_at": user.closure_requested_at,
@@ -155,7 +156,7 @@ def close(db: Session, user: models.User, now: datetime.datetime) -> dict:
     user.email, user.name, user.cpf = f"encerrada-{user.id}@conta.invalid", None, None
     user.password_hash, user.password_changed_at = None, now
     user.broker = user.broker_other = user.advisor = None
-    user.phone = user.whatsapp_opt_in_at = None
+    user.phone = user.whatsapp_opt_in_at = user.signup_origin = None
     user.advisor_unknown = False
     user.status, user.closed_at = "archived", now
     return counts

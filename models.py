@@ -64,6 +64,7 @@ class User(Base):
     phone = Column(String(16), nullable=True)
     whatsapp_opt_in_at = Column(DateTime, nullable=True)
     funnel_stopped_at = Column(DateTime, nullable=True)
+    signup_origin = Column(Text, nullable=True)  # JSON: the campaign that brought the client to the sign-up (funnel.clean_origin)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     strategies = relationship("Strategy", back_populates="owner")
