@@ -444,7 +444,8 @@ export default function Education() {
     const navigate = useNavigate();
     const [params, setParams] = useSearchParams();
     const [data, setData] = useState<MyEducation | null>(null);
-    const [tab, setTab] = useState<Tab>('lessons');
+    // ?aba=duvidas opens straight on the questions (the shortcut on the lead's home)
+    const [tab, setTab] = useState<Tab>(() => (params.get('aba') === 'duvidas' ? 'faq' : 'lessons'));
     const [query, setQuery] = useState('');
 
     useEffect(() => {

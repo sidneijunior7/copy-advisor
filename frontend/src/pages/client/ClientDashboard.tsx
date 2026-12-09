@@ -12,27 +12,22 @@ import {
     Radio,
     RefreshCw,
     ShieldAlert,
-    Sparkles,
-    Store,
-    Ticket,
     TrendingDown,
     TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import api, { type ClientDashboardData, type ClientLicense, type MyLicenses } from '../../api';
-import Card from '../../components/Card';
+import api, { type ClientDashboardData, type MyLicenses } from '../../api';
 import LineChart from '../../components/charts/LineChart';
-import Sparkline from '../../components/charts/Sparkline';
 import CopyToggle from '../../components/client/CopyToggle';
 import { HostingOfferList } from '../../components/client/HostingOffer';
+import LeadHome from '../../components/client/LeadHome';
 import NextSteps from '../../components/client/NextSteps';
 import KPICard from '../../components/KPICard';
 import PageHeader from '../../components/PageHeader';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Field';
 import { copyState, hostingCandidates } from '../../lib/clientLicense';
-import { formatMoney, priceLabel } from '../../lib/money';
+import { formatMoney } from '../../lib/money';
 import { apiError, cn, formatDate } from '../../lib/utils';
 import SlideRow from '../../components/SlideRow';
 
@@ -44,8 +39,6 @@ export default function ClientDashboard() {
     const [failed, setFailed] = useState(false);
     const [days, setDays] = useState(30);
     const [reload, setReload] = useState(0);
-    const [claimCode, setClaimCode] = useState('');
-    const [claiming, setClaiming] = useState(false);
     const [masterPausing, setMasterPausing] = useState(false);
     // How each license copies right now (the hub, the hosting): the dashboard's own figures do not say
     const [mine, setMine] = useState<MyLicenses | null>(null);
@@ -86,24 +79,6 @@ export default function ClientDashboard() {
 
     const refresh = () => {
         setReload(n => n + 1);
-    };
-
-    const handleClaim = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!claimCode.trim() || claiming) return;
-        setClaiming(true);
-        try {
-            const res = await api.post<ClientLicense>('/me/licenses/claim', { code: claimCode.trim() });
-            toast.success(`Portfólio ${res.data.portfolio.name ?? ''} ativado!`, {
-                description: `Conta MT5 ${res.data.mt5_login ?? 'conectada'}.`,
-            });
-            setClaimCode('');
-            refresh();
-        } catch (err) {
-            toast.error(apiError(err, 'Código inválido ou expirado.'));
-        } finally {
-            setClaiming(false);
-        }
     };
 
     const handleMasterToggle = async () => {
@@ -164,115 +139,8 @@ export default function ClientDashboard() {
         );
     }
 
-    // Lead View: no active licenses yet
-    if (data?.is_lead) {
-        return (
-            <div className="space-y-8 animate-fade-in">
-                {/* Hero Onboarding Card */}
-                <div className="relative overflow-hidden rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card p-6 sm:p-8 shadow-card">
-                    <div className="max-w-2xl space-y-3">
-                        <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                            <Sparkles className="size-3.5" /> Bem-vindo à Trademetric
-                        </div>
-                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                            Escolha um trader para copiar na sua conta
-                        </h1>
-                        <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                            Quando o trader opera, a mesma ordem é feita no seu MetaTrader 5, no tamanho que você definir.
-                            Você acompanha tudo aqui e pausa quando quiser.
-                        </p>
-                        <div className="flex flex-wrap gap-3 pt-2">
-                            <Link to="/marketplace" className="w-full sm:w-auto">
-                                <Button size="lg" className="w-full shadow-lg shadow-primary/20">
-                                    <Store className="size-4" /> Ver portfólios
-                                </Button>
-                            </Link>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Claim Access Code Section */}
-                <Card
-                    title="Recebeu um código de acesso?"
-                    description="Se você assinou fora do site, informe o código que recebeu."
-                    icon={<Ticket />}
-                >
-                    <form onSubmit={handleClaim} className="flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
-                        <div className="flex-1 space-y-1">
-                            <Input
-                                value={claimCode}
-                                onChange={e => setClaimCode(e.target.value.toUpperCase())}
-                                placeholder="Ex.: ABCD-EFGH-JKLM"
-                                className="font-mono uppercase tracking-wider"
-                                autoComplete="off"
-                                aria-label="Código de acesso"
-                            />
-                        </div>
-                        <Button type="submit" loading={claiming} disabled={!claimCode.trim()}>
-                            {!claiming && <Ticket />} Adicionar
-                        </Button>
-                    </form>
-                </Card>
-
-                {/* Lead Marketplace Highlights */}
-                {data.lead_highlights.length > 0 && (
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <h2 className="text-xl font-bold tracking-tight">Portfólios em Destaque</h2>
-                                <p className="text-xs text-muted-foreground">O resultado real dos últimos 90 dias</p>
-                            </div>
-                            <Link to="/marketplace" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-                                Ver todos <ArrowRight className="size-4" />
-                            </Link>
-                        </div>
-
-                        <SlideRow wide className="md:grid-cols-2 md:gap-4 lg:grid-cols-4">
-                            {data.lead_highlights.map(l => (
-                                <Link
-                                    key={l.slug}
-                                    to={`/marketplace/${l.slug}`}
-                                    className="panel group flex flex-col p-5 transition-all hover:border-primary/50 hover:shadow-glow"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div className="flex flex-wrap gap-1">
-                                            {l.markets.slice(0, 2).map(m => (
-                                                <Badge key={m} variant="primary" className="text-[10px]">{m}</Badge>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    <h3 className="mt-3 text-base font-semibold leading-tight line-clamp-1">{l.title}</h3>
-                                    <p className="text-xs text-muted-foreground">por {l.manager.name}</p>
-
-                                    <div className="my-3 space-y-2 border-y border-border py-2 text-xs">
-                                        <div className="flex justify-between">
-                                            <span className="text-muted-foreground">Retorno 90d</span>
-                                            <span className={cn('font-semibold', (l.stats.return_pct ?? 0) >= 0 ? 'text-success' : 'text-destructive')}>
-                                                {(l.stats.return_pct ?? 0) > 0 ? '+' : ''}{l.stats.return_pct?.toFixed(1) ?? '—'}%
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span className="text-muted-foreground">Maior queda</span>
-                                            <span className="font-semibold">{l.stats.max_drawdown_pct ? `-${l.stats.max_drawdown_pct.toFixed(1)}%` : '—'}</span>
-                                        </div>
-                                    </div>
-
-                                    <Sparkline values={l.stats.curve} label={`Resultado de ${l.title}`} height={36} />
-
-                                    <div className="mt-auto pt-3 flex items-center justify-between text-xs">
-                                        <span className="font-medium">{priceLabel(l)}</span>
-                                        <span className="inline-flex items-center gap-0.5 text-primary font-semibold group-hover:translate-x-0.5 transition-transform">
-                                            Ver <ChevronRight className="size-3.5" />
-                                        </span>
-                                    </div>
-                                </Link>
-                            ))}
-                        </SlideRow>
-                    </div>
-                )}
-            </div>
-        );
-    }
+    // Lead View: no copy yet, someone who signed up to look around
+    if (data?.is_lead) return <LeadHome highlights={data.lead_highlights} onClaimed={refresh} />;
 
     const {
         profit_today,

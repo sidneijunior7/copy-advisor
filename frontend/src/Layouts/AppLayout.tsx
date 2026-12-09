@@ -8,7 +8,7 @@ import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
 import { COOKIES_PATH, CookiePreferencesButton } from '../components/CookieBanner';
 import { cn } from '../lib/utils';
 
-type NavItem = { path: string; label: string; icon: LucideIcon; end?: boolean };
+type NavItem = { path: string; label: string; icon: LucideIcon; end?: boolean; short?: string }; // short: the label in the phone's tab bar
 type NavSection = { title: string; items: NavItem[] };
 
 // Pages in streaming mode take the whole screen: the sidebar slides away, and a button brings it back
@@ -29,12 +29,14 @@ export function ShowSidebarButton({ overlay, className }: { overlay?: boolean; c
     );
 }
 
-// The client's four places, also the tab bar at the bottom of a phone
+// The client's five places, also the tab bar at the bottom of a phone. The lessons are one of them: a new
+// account comes to look around before it copies anything
 const CLIENT_TABS: NavItem[] = [
     { path: '/client', label: 'Início', icon: LayoutDashboard, end: true },
-    { path: '/client/licenses', label: 'Minhas cópias', icon: KeyRound },
-    { path: '/client/subscriptions', label: 'Minhas assinaturas', icon: CreditCard },
+    { path: '/client/licenses', label: 'Minhas cópias', icon: KeyRound, short: 'Cópias' },
+    { path: '/client/subscriptions', label: 'Minhas assinaturas', icon: CreditCard, short: 'Assinaturas' },
     { path: '/marketplace', label: 'Portfólios', icon: Store },
+    { path: '/client/education', label: 'Educacional', icon: GraduationCap, short: 'Aulas' },
 ];
 
 const navByRole: Record<string, NavSection[]> = {
@@ -86,7 +88,6 @@ const navByRole: Record<string, NavSection[]> = {
         {
             title: 'Mais',
             items: [
-                { path: '/client/education', label: 'Educacional', icon: GraduationCap },
                 { path: '/client/hosting', label: 'Hospedagem', icon: Server },
                 { path: '/client/install', label: 'Instalar o EA', icon: Download },
             ],
@@ -197,14 +198,14 @@ function SidebarContent({ onNavigate, onCollapse, onExpand, rail }: { onNavigate
 // The client's tabs within reach of the thumb on a phone
 function TabBar() {
     return (
-        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
             aria-label="Navegação principal">
             {CLIENT_TABS.map(item => (
                 <NavLink key={item.path} to={item.path} end={item.end}
                     className={({ isActive }) => cn('flex flex-col items-center gap-1 px-1 py-2 text-[11px] font-medium',
                         isActive ? 'text-primary' : 'text-muted-foreground')}>
                     <item.icon className="size-5" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="max-w-full truncate">{item.short ?? item.label}</span>
                 </NavLink>
             ))}
         </nav>
