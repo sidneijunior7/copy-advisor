@@ -60,10 +60,12 @@ VALUES ($1, $2, 'ENTRADA', 'LEAD', $3, $4, NOW());""",
     "Execute a SQL query": ("SELECT id FROM mensagens_tdm WHERE message_id = $1 LIMIT 1;", "={{ [%s.message_id] }}" % T),
     "Atualizar Lead CRM": ("""UPDATE leads_tdm SET etapa = $1, perfil = $2, objetivo = $3, score = $4, proxima_acao = $5,
   observacoes = $6, ultima_mensagem = $7, ultima_interacao = NOW(),
-  anuncio_id = COALESCE($9, anuncio_id), anuncio_titulo = COALESCE($10, anuncio_titulo), ctwa_clid = COALESCE($11, ctwa_clid)
-WHERE id = $8;""",
-                           "={{ [%s.etapa, %s.perfil, %s.objetivo, %s.score, %s.proxima_acao, %s.observacoes, %s.resposta, %s.lead_id, "
-                           "%s.anuncio_id || null, %s.anuncio_titulo || null, %s.ctwa_clid || null] }}" % ((C2,) * 8 + (T,) * 3)),
+  anuncio_id = COALESCE($8, anuncio_id), anuncio_titulo = COALESCE($9, anuncio_titulo), ctwa_clid = COALESCE($10, ctwa_clid)
+WHERE id = $11;""",
+                           # n8n fills the $n in the order they appear in the text: keep them in order
+                           "={{ [%s.etapa, %s.perfil, %s.objetivo, %s.score, %s.proxima_acao, %s.observacoes, %s.resposta, "
+                           "%s.anuncio_id || null, %s.anuncio_titulo || null, %s.ctwa_clid || null, %s.lead_id] }}"
+                           % ((C2,) * 7 + (T,) * 3 + (C2,))),
     "Inserir mensagem": ("""INSERT INTO mensagens_tdm (conversa_id, message_id, direcao, remetente, tipo, conteudo, timestamp_mensagem, modelo)
 VALUES ($1, NULL, 'SAIDA', 'IA', 'text', $2, NOW(), 'gpt-5-nano');""", "={{ [%s.conversa_id, %s.resposta] }}" % (C2, C2)),
     "Atualizar conversas": ("""UPDATE conversas_tdm SET ultima_mensagem_at = NOW(), mensagens_total = mensagens_total + 1,
