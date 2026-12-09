@@ -333,3 +333,21 @@ def test_knowledge_has_only_the_official_published_faq(client, key):
         db.close()
     questions = [f["question"] for f in client.get("/integrations/funnel/knowledge", headers=key).json()["faq"]]
     assert f"Oficial {tag}?" in questions and f"Rascunho {tag}?" not in questions
+
+
+def test_knowledge_lists_the_official_published_lessons(client, key):
+    db = database.SessionLocal()
+    try:
+        tag = uuid.uuid4().hex[:6]
+        module = models.EduModule(title=f"Módulo {tag}", published=True, position=0)
+        db.add(module)
+        db.flush()
+        db.add_all([models.EduLesson(module_id=module.id, title=f"Aula {tag}", published=True, position=0),
+                    models.EduLesson(module_id=module.id, title=f"Rascunho {tag}", published=False, position=1)])
+        db.commit()
+    finally:
+        db.close()
+    lessons = client.get("/integrations/funnel/knowledge", headers=key).json()["lessons"]
+    titles = [l["title"] for l in lessons]
+    assert f"Aula {tag}" in titles and f"Rascunho {tag}" not in titles
+    assert all("/client/education/" in l["url"] for l in lessons)

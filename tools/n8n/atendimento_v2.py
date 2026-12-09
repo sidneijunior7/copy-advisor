@@ -291,7 +291,9 @@ if (conta) {
 }
 const faq = (base.faq || []).map(f => 'P: ' + f.question + '\nR: ' + f.answer).join('\n\n');
 const portfolios = (base.portfolios || []).map(p => '- ' + p.title + ': ' + p.url).join('\n');
+const aulas = (base.lessons || []).map(l => '- ' + l.title + (l.summary ? ' (' + l.summary + ')' : '') + ': ' + l.url).join('\n');
 let base_texto = (faq || '(sem dúvidas frequentes publicadas)')
+  + (aulas ? '\n\nAulas gratuitas (abrem depois do login; indique a que responde a dúvida):\n' + aulas : '')
   + (portfolios ? '\n\nPortfólios disponíveis (só o nome e o endereço; nunca recomende um):\n' + portfolios : '');
 if (base_texto.length > 15000) base_texto = base_texto.slice(0, 15000);
 return [{ json: { ...ctx, link_cadastro: link, conta_texto, base_texto, anuncio_titulo: trigger.anuncio_titulo || lead.anuncio_titulo || '' } }];""" % {"mirror": MIRROR}

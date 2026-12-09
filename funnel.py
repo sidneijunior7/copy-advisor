@@ -281,12 +281,17 @@ def contact(db: Session, raw_phone: str, now: datetime.datetime) -> Optional[dic
 
 
 def knowledge(db: Session) -> dict:
-    """The Trademetric's own published FAQ and the portfolios on sale (name and address only: the attendant points,
+    """The Trademetric's own published FAQ and lessons, and the portfolios on sale (name and address only: the attendant points,
     it does not recommend), for the WhatsApp attendant to answer from."""
     faqs = (db.query(models.EduFaq).filter(models.EduFaq.manager_id.is_(None), models.EduFaq.published.is_(True))
             .order_by(models.EduFaq.position, models.EduFaq.id).all())
     listings = (db.query(models.Listing).filter(models.Listing.status == "published")
                 .order_by(models.Listing.title).all())
+    lessons = (db.query(models.EduLesson).join(models.EduModule, models.EduModule.id == models.EduLesson.module_id)
+               .filter(models.EduModule.manager_id.is_(None), models.EduModule.published.is_(True),
+                       models.EduLesson.published.is_(True))
+               .order_by(models.EduModule.position, models.EduModule.id, models.EduLesson.position, models.EduLesson.id).all())
     base = mailer.public_url()
     return {"faq": [{"question": f.question, "answer": f.answer} for f in faqs],
+            "lessons": [{"title": l.title, "summary": l.summary, "url": f"{base}/client/education/{l.id}"} for l in lessons],
             "portfolios": [{"title": l.title, "url": f"{base}/marketplace/{l.slug}"} for l in listings]}
