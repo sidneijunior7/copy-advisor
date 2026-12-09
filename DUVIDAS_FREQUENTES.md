@@ -1,6 +1,6 @@
 # Dúvidas Frequentes oficiais do Mirror — rascunho para revisão
 
-Status: rascunho de 09/12/2026, ainda não publicado.
+Status: aprovado pelo Sidnei em 09/12/2026; publicado pela migração 0037_official_faq.
 
 Depois de aprovadas, estas dúvidas aparecem para os clientes na aba Dúvidas da Área Educacional e viram a base da
 IA do WhatsApp (`/integrations/funnel/knowledge`). A IA responde a partir delas e indica a aula ao lado de cada uma.
@@ -30,11 +30,9 @@ grátis. Depois de assinar um portfólio, você informa o número da conta e esc
 Aulas: *Qual o papel da corretora* e *Do zero ao copy*
 
 **4. Quais corretoras funcionam?**
-Para os portfólios da B3, as mais usadas pelos clientes são XP, Clear, Rico e Genial. Outras corretoras com
-MetaTrader 5 também podem funcionar: informe a sua no cadastro ou pergunte antes de assinar.
+Para os portfólios da B3: XP, Clear, Rico e Genial, com MetaTrader 5. A conta MT5 precisa ser do tipo hedging:
+se não souber qual é a sua, pergunte à corretora ou ao seu assessor.
 Aula: *Qual o papel da corretora*
-> ⚠️ Conferir: a lista e se a conta precisa ser do tipo hedging (o PLANO_MVP diz que as contas são hedging,
-> inclusive na B3).
 
 **5. Quanto dinheiro eu preciso para começar?**
 Não há um valor único. Cada portfólio mostra o seu capital mínimo recomendado: abra o cartão do portfólio e ele
@@ -55,12 +53,10 @@ assessor.
 Aulas: *Custódia e execução de ordens* e *Qual o papel da corretora*
 
 **8. Que senha eu passo para o Mirror?**
-A senha de negociação do MetaTrader 5, que a corretora envia por e-mail junto com o número da conta e o servidor.
-Ela só permite executar ordens, nunca transferências. A senha do app da corretora, do PIX e do banco são outras,
-e a Trademetric nunca pede essas.
+A senha principal (master) da sua conta MetaTrader 5, que a corretora envia por e-mail junto com o número da conta
+e o servidor. Ela é só do ambiente de negociação: permite executar ordens, nunca transferências. A senha do app da
+corretora, do PIX e do banco são outras, e a Trademetric nunca pede essas.
 Aula: *Senha de negociação*
-> ⚠️ Conferir: é a senha principal (master) do MT5, não a de investidor? A aula *Do zero ao copy* a chama de "senha
-> de acesso do MetaTrader 5".
 
 **9. Posso trocar a senha ou cortar o acesso?**
 Sim, quando quiser. Se trocar a senha de negociação na corretora, a cópia para até você informar a nova no Mirror.
@@ -97,7 +93,6 @@ No checkout você escolhe quantas unidades do portfólio quer copiar: com 2 unid
 contratos do portfólio, e a assinatura é o preço de uma unidade vezes a quantidade. Para começar, 1 unidade costuma
 bastar. Dá para aumentar depois em Minhas assinaturas.
 Aula: *Lotes e Contratos*
-> ⚠️ Conferir: o texto antigo da página "Como funciona" ainda fala em "plano" e "menor plano"; vale atualizar também.
 
 **15. Como pago?**
 Pelo cartão de crédito, no checkout do Mirror, processado pela Stripe. A Trademetric não vê nem guarda os dados do
@@ -122,10 +117,10 @@ a execução na nuvem, o MetaTrader roda num servidor da Trademetric, ligado o t
 computador ligado nem se preocupar com internet ou queda de energia.
 Aula: *Do zero ao copy*
 
-**19. Posso testar com conta demo?**
-Sim, a cópia funciona com uma conta de simulação (demo) do MetaTrader 5.
+**19. Posso usar numa conta demo?**
+Sim. Qualquer portfólio assinado pode ser copiado numa conta de simulação (demo) do MetaTrader 5, para você
+acompanhar antes de usar dinheiro de verdade.
 Aula: *Do zero ao copy*
-> ⚠️ Conferir: vale para todos os portfólios e corretoras?
 
 **20. Day trade ou swing trade: o que os portfólios fazem?**
 Day trade compra e vende no mesmo dia e termina o pregão sem posição; swing trade fica posicionado por dois dias ou
@@ -148,8 +143,3 @@ Itens das aulas que eu não levei para as dúvidas:
 - **"Pelo nosso aplicativo"** na aula *O Trademetric Mirror tem acesso…*: hoje o Mirror é só pelo site.
 - **A aula *O que é trading*** não tem `fala_seq.txt`. Usei a sequência de palavras do corte, que só serviu de
   contexto.
-
-## Para aprovar
-
-1. Corrija ou corte o que quiser direto neste arquivo, sobretudo os itens com ⚠️.
-2. Me avise, e eu publico as dúvidas como oficiais no Mirror, cada uma com o link da aula.

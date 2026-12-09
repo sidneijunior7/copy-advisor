@@ -339,15 +339,25 @@ def test_knowledge_lists_the_official_published_lessons(client, key):
     db = database.SessionLocal()
     try:
         tag = uuid.uuid4().hex[:6]
-        module = models.EduModule(title=f"Módulo {tag}", published=True, position=0)
+        module = models.EduModule(title=f"Módulo {tag}", published=True, position=9999)
         db.add(module)
         db.flush()
+        module_id = module.id
         db.add_all([models.EduLesson(module_id=module.id, title=f"Aula {tag}", published=True, position=0),
                     models.EduLesson(module_id=module.id, title=f"Rascunho {tag}", published=False, position=1)])
         db.commit()
     finally:
         db.close()
-    lessons = client.get("/integrations/funnel/knowledge", headers=key).json()["lessons"]
-    titles = [l["title"] for l in lessons]
-    assert f"Aula {tag}" in titles and f"Rascunho {tag}" not in titles
-    assert all("/client/education/" in l["url"] for l in lessons)
+    try:
+        lessons = client.get("/integrations/funnel/knowledge", headers=key).json()["lessons"]
+        titles = [l["title"] for l in lessons]
+        assert f"Aula {tag}" in titles and f"Rascunho {tag}" not in titles
+        assert all("/client/education/" in l["url"] for l in lessons)
+    finally:  # Other tests expect their own official module first
+        db = database.SessionLocal()
+        try:
+            db.query(models.EduLesson).filter(models.EduLesson.module_id == module_id).delete()
+            db.query(models.EduModule).filter(models.EduModule.id == module_id).delete()
+            db.commit()
+        finally:
+            db.close()

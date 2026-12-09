@@ -69,7 +69,7 @@ const FAQ = [
     },
     {
         q: 'Do que eu preciso para começar?',
-        a: 'De uma conta MetaTrader 5 numa corretora, com saldo. Depois de assinar, você informa o número da conta e escolhe como copiar: na nossa nuvem, sem instalar nada, ou com o EA no seu computador.',
+        a: 'De uma conta MetaTrader 5 do tipo hedging numa corretora, com saldo. Depois de assinar, você informa o número da conta e escolhe como copiar: na nossa nuvem, sem instalar nada, ou com o EA no seu computador.',
     },
     {
         q: 'Preciso deixar o computador ligado?',
@@ -84,8 +84,8 @@ const FAQ = [
         a: 'Quando quiser. Uma chave no painel pausa a cópia na hora, e a assinatura se cancela em Minhas assinaturas: ela vale até o fim do período pago e não renova mais.',
     },
     {
-        q: 'Qual plano escolher?',
-        a: 'O plano define quantos lotes (contratos) cada estratégia do portfólio pode ter abertos na sua conta ao mesmo tempo. Para começar, o menor plano costuma bastar; dá para trocar depois, e a diferença é proporcional.',
+        q: 'Quantas unidades eu copio?',
+        a: 'Cada unidade copia o tamanho do portfólio: com 2 unidades, a sua conta opera o dobro dos contratos, e a assinatura é o preço da unidade vezes a quantidade. Para começar, 1 unidade costuma bastar; dá para aumentar depois em Minhas assinaturas.',
     },
 ];
 
