@@ -81,7 +81,7 @@ const FAQ = [
     },
     {
         q: 'Posso parar ou cancelar?',
-        a: 'Quando quiser. Uma chave no painel pausa a cópia na hora, e a assinatura se cancela em Pagamentos: ela vale até o fim do período pago e não renova mais.',
+        a: 'Quando quiser. Uma chave no painel pausa a cópia na hora, e a assinatura se cancela em Minhas assinaturas: ela vale até o fim do período pago e não renova mais.',
     },
     {
         q: 'Qual plano escolher?',

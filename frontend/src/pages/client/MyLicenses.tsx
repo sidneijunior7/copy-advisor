@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronRight, KeyRound, Monitor, Server, Store, Ticket } from 'lucide-react';
+import { ChevronDown, ChevronRight, KeyRound, Monitor, Server, Store, Ticket, TrendingUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type ClientLicense, type MyLicenses as MyLicensesData } from '../../api';
 import CopyToggle from '../../components/client/CopyToggle';
@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Field';
 import { copyState, needsSetup, validityLabel } from '../../lib/clientLicense';
 import { apiError } from '../../lib/utils';
+import { billingLink } from '../../lib/billingLinks';
 import { trackPurchase } from '../../lib/metaPixel';
 import SlideRow from '../../components/SlideRow';
 
@@ -163,6 +164,19 @@ export default function MyLicenses() {
                                         <dd>{validityLabel(l)}</dd>
                                     </div>
                                 </dl>
+                                {l.billing?.renewing && !l.billing.cancel_at_period_end && (
+                                    // Where to grow the plan or stop paying, without hunting for it
+                                    <div className="mt-4 flex flex-wrap gap-2">
+                                        {(l.billing.plans.some(p => p.per_contract) || l.billing.plans.length > 1) && (
+                                            <Button size="sm" onClick={e => { e.preventDefault(); navigate(billingLink(l.billing!.subscription_id, 'upgrade')); }}>
+                                                <TrendingUp /> Aumentar o plano
+                                            </Button>
+                                        )}
+                                        <Button size="sm" variant="warning" onClick={e => { e.preventDefault(); navigate(billingLink(l.billing!.subscription_id, 'cancel')); }}>
+                                            <X /> Cancelar assinatura
+                                        </Button>
+                                    </div>
+                                )}
                                 <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
                                     <span className="inline-flex items-center gap-1.5">
                                         {l.hosting ? <><Server className="size-3.5" /> Hospedada com a gente</> : <><Monitor className="size-3.5" /> EA no seu computador</>}

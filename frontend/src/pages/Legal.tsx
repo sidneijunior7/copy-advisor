@@ -136,7 +136,7 @@ export function PrivacyPage() {
                     consentimento.
                 </p>
                 <List>
-                    <li>Na página <strong>Pagamentos</strong> da sua conta, você baixa uma cópia dos seus dados e pede o encerramento da conta.</li>
+                    <li>Na página <strong>Minhas assinaturas</strong> da sua conta, você baixa uma cópia dos seus dados e pede o encerramento da conta.</li>
                     <li>Para os demais pedidos, escreva para <Mail />.</li>
                     <li>Um pedido sobre os dados que estão com um trader pode ser feito a ele ou a nós, que encaminhamos.</li>
                 </List>
@@ -414,9 +414,9 @@ export function TermsPage() {
                     <li><strong>Preço do portfólio:</strong> definido pelo trader e mostrado antes do pagamento.</li>
                     <li><strong>Pagamento:</strong> pelo meio indicado na página do portfólio, que pode ser o checkout da plataforma, processado pela Stripe, ou a página de pagamento do próprio trader.</li>
                     <li><strong>Renovação:</strong> no checkout da plataforma, a assinatura se renova automaticamente a cada período, com cobrança no meio de pagamento cadastrado.</li>
-                    <li><strong>Cancelamento:</strong> a assinatura paga no checkout da plataforma é cancelada na página Pagamentos, quando você quiser e sem multa, e o acesso continua até o fim do período já pago. A que foi paga na página do trader é cancelada com ele.</li>
+                    <li><strong>Cancelamento:</strong> a assinatura paga no checkout da plataforma é cancelada na página Minhas assinaturas, quando você quiser e sem multa, e o acesso continua até o fim do período já pago. A que foi paga na página do trader é cancelada com ele.</li>
                     <li><strong>Arrependimento:</strong> você pode desistir da contratação em até 7 dias, contados da compra, e receber de volta o valor pago. Peça ao trader ou por <Mail />, que encaminhamos. A devolução é feita por quem recebeu o pagamento.</li>
-                    <li><strong>Nuvem:</strong> é um serviço da Trademetric, opcional, cobrado à parte quando você conecta a conta e cancelado na página Pagamentos.</li>
+                    <li><strong>Nuvem:</strong> é um serviço da Trademetric, opcional, cobrado à parte quando você conecta a conta e cancelado na página Minhas assinaturas.</li>
                     <li><strong>Códigos de lançamento:</strong> são emitidos pelo trader e dão acesso gratuito por um período, uma vez por pessoa e por portfólio, contado a partir da conexão da conta.</li>
                     <li><strong>Mudança de preço:</strong> será avisada com antecedência e vale a partir da renovação seguinte.</li>
                 </List>
@@ -447,7 +447,7 @@ export function TermsPage() {
 
             <Section n={11} title="Suspensão e encerramento">
                 <p>
-                    Você pode encerrar a sua conta quando quiser, pela página Pagamentos ou por <Mail />. Podemos suspender ou
+                    Você pode encerrar a sua conta quando quiser, pela página Minhas assinaturas ou por <Mail />. Podemos suspender ou
                     encerrar uma conta que descumpra estes Termos ou a lei, com aviso.
                 </p>
                 <p>

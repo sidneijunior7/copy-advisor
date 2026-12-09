@@ -223,7 +223,7 @@ def _update(sub: models.Subscription, params: dict) -> dict:
     try:
         return _client().v1.subscriptions.update(sub.stripe_subscription_id, params).to_dict()
     except stripe.CardError as e:
-        raise PaymentError(f"O cartão recusou a cobrança: {e.user_message or 'atualize o cartão em Pagamentos'}", 402)
+        raise PaymentError(f"O cartão recusou a cobrança: {e.user_message or 'atualize o cartão em Minhas assinaturas'}", 402)
     except stripe.StripeError as e:
         raise _unavailable(f"update of {sub.stripe_subscription_id}", e)
 
@@ -254,7 +254,7 @@ def change_plan(db: Session, sub: models.Subscription, plan: models.ListingPlan,
                             "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
     sync(db, updated, now)
     if updated.get("pending_update"):
-        raise PaymentError("A cobrança da diferença não passou. Atualize o cartão em Pagamentos e tente de novo", 402)
+        raise PaymentError("A cobrança da diferença não passou. Atualize o cartão em Minhas assinaturas e tente de novo", 402)
     return sub
 
 
@@ -565,7 +565,7 @@ def _set_bundled_renewal(db: Session, t: models.HostedTerminal, renew: bool, now
                 "proration_behavior": "none" if paid_through else "always_invoice"})
             s = _subscription(t.stripe_subscription_id)
         except stripe.CardError as e:
-            raise PaymentError(f"O cartão recusou a cobrança: {e.user_message or 'atualize o cartão em Pagamentos'}", 402)
+            raise PaymentError(f"O cartão recusou a cobrança: {e.user_message or 'atualize o cartão em Minhas assinaturas'}", 402)
         except stripe.StripeError as e:
             raise _unavailable(f"hosting item on {t.stripe_subscription_id}", e)
     item = hosting_item(s)

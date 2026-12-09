@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronRight, CreditCard, Store } from 'lucide-react';
 import api, { type ClientLicense, type MyLicenses } from '../../api';
 import BillingCard from '../../components/client/BillingCard';
@@ -12,6 +12,7 @@ import PageHeader from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { hostingCandidates } from '../../lib/clientLicense';
 import { openBillingPortal } from '../../lib/stripe';
+import { billingFocusFrom } from '../../lib/billingLinks';
 import SlideRow from '../../components/SlideRow';
 
 const licenseName = (l: ClientLicense) => l.portfolio.name ?? `Portfólio #${l.portfolio.id}`;
@@ -30,6 +31,8 @@ export default function MySubscriptionsPage() {
     const [failed, setFailed] = useState(false);
     const [reload, setReload] = useState(0); // Bumped to load again now, after a change
     const refresh = () => setReload(n => n + 1);
+    const [params] = useSearchParams();
+    const [target] = useState(() => billingFocusFrom(params)); // Came from "Aumentar o plano" or "Cancelar" elsewhere
 
     useEffect(() => {
         api.get<MyLicenses>('/me/licenses')
@@ -44,8 +47,8 @@ export default function MySubscriptionsPage() {
     return (
         <div className="space-y-6">
             <PageHeader
-                title="Pagamentos"
-                description="O que você assina: o portfólio de cada trader e a hospedagem de cada conta. Troque de plano, cancele ou retome quando quiser."
+                title="Minhas assinaturas"
+                description="O que você assina: o portfólio de cada trader e a hospedagem de cada conta. Aqui você aumenta o plano, cancela ou retoma quando quiser."
                 icon={<CreditCard />}
             >
                 {(paid.length > 0 || hosted.some(l => l.hosting!.billing.status)) && (
@@ -72,6 +75,8 @@ export default function MySubscriptionsPage() {
                     {paid.map(l => (
                         <BillingCard
                             key={l.id}
+                            id={`assinatura-${l.billing!.subscription_id}`}
+                            focus={target?.subscription === l.billing!.subscription_id ? target.focus : null}
                             billing={l.billing!}
                             onChanged={refresh}
                             title={licenseName(l)}

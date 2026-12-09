@@ -2265,7 +2265,7 @@ def change_my_plan(subscription_id: int, data: PlanChange, current_user: models.
     if plan.id == sub.plan_id and quantity == (sub.pending_quantity or sub.quantity or 1):
         raise HTTPException(status_code=409, detail="Este já é o seu plano")
     if sub.stripe_status == "past_due":
-        raise HTTPException(status_code=409, detail="A última cobrança falhou: atualize o cartão em Pagamentos antes de trocar de plano")
+        raise HTTPException(status_code=409, detail="A última cobrança falhou: atualize o cartão em Minhas assinaturas antes de trocar de plano")
     try:
         payments.change_plan(db, sub, plan, quantity, datetime.datetime.utcnow())
     except payments.PaymentError as e:

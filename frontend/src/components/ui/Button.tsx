@@ -5,6 +5,7 @@ import { cn } from '../../lib/utils';
 const variants = {
     default: 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/20',
     destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+    warning: 'bg-warning text-warning-foreground hover:bg-warning/90 font-semibold',
     outline: 'border border-border bg-transparent hover:bg-accent hover:text-accent-foreground',
     secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
     ghost: 'hover:bg-accent hover:text-accent-foreground',

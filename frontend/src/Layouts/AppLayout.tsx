@@ -33,7 +33,7 @@ export function ShowSidebarButton({ overlay, className }: { overlay?: boolean; c
 const CLIENT_TABS: NavItem[] = [
     { path: '/client', label: 'Início', icon: LayoutDashboard, end: true },
     { path: '/client/licenses', label: 'Minhas cópias', icon: KeyRound },
-    { path: '/client/subscriptions', label: 'Pagamentos', icon: CreditCard },
+    { path: '/client/subscriptions', label: 'Minhas assinaturas', icon: CreditCard },
     { path: '/marketplace', label: 'Portfólios', icon: Store },
 ];
 
