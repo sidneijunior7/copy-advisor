@@ -40,4 +40,7 @@ assert.equal(decide(users, [], Date.parse('2026-12-10T02:00:00Z')).length, 0);
 // The production snapshot once wrote zoned dates with a Z after the offset
 const odd = { ...base, id: 11, created_at: iso(now - 2 * H).replace('Z', '+00:00Z') };
 assert.equal(decide([odd], [], now)[0].passo, 'boas_vindas');
+// Who subscribed on the day of sign-up gets the subscriber's welcome, not the lead's
+const quick = { ...base, id: 12, created_at: iso(now - 15 * H), stage: 'subscriber', subscribed_at: iso(now - 15 * H), pending_connection: true };
+assert.equal(decide([quick], [], now)[0].passo, 'assinante_boas_vindas');
 console.log('ok', decide(users, [], now).length, 'messages');

@@ -19,7 +19,7 @@ const RISK = 'Resultados passados não garantem resultados futuros. Operar na bo
 const RULES = [
     {
         step: 'boas_vindas', channel: 'email',
-        when: (u, now) => ago(u.created_at, now) >= 30 * 60 * 1000 && ago(u.created_at, now) < 2 * D,
+        when: (u, now) => u.stage === 'lead' && ago(u.created_at, now) >= 30 * 60 * 1000 && ago(u.created_at, now) < 2 * D,
         subject: () => 'Sua conta no Trademetric Mirror está pronta',
         body: u => `${hi(u)}
 
@@ -41,7 +41,7 @@ Equipe Trademetric`,
     },
     {
         step: 'boas_vindas', channel: 'whatsapp', template: 'tdm_boas_vindas',
-        when: (u, now) => u.whatsapp_opt_in && ago(u.created_at, now) >= 10 * 60 * 1000 && ago(u.created_at, now) < 2 * D,
+        when: (u, now) => u.stage === 'lead' && u.whatsapp_opt_in && ago(u.created_at, now) >= 10 * 60 * 1000 && ago(u.created_at, now) < 2 * D,
         params: () => [],
     },
     {
