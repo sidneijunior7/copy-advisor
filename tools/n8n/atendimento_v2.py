@@ -4,7 +4,11 @@
 - every query takes its values as parameters (the message text no longer goes into the SQL);
 - when the AI says a person is needed, the Mirror emails the team (at most once a day per lead);
 - the reply to WhatsApp, and the other hand-written JSON nodes, are built as objects, so quotes and line breaks no
-  longer break them.
+  longer break them;
+- the ad that brought the conversation (click-to-WhatsApp) is kept on the lead, and the sign-up link the AI sends
+  carries it, so the Mirror knows the ad → conversation → sign-up path;
+- before answering, the AI learns who is writing (/integrations/funnel/contact) and what the Mirror says about
+  itself (/integrations/funnel/knowledge: the official FAQ, edited in the Mirror, and the portfolios on sale).
 
     python tools/n8n/atendimento_v2.py          # applies to the live flow and publishes it
 """
@@ -24,7 +28,7 @@ CONV = "($('Encontrar a conversa do Lead').item.json.conversa_id || $('Recuperar
 
 QUERIES = {
     "Encontrar o Lead no DB": ("""SELECT id, telefone, nome, etapa, perfil, objetivo, status, origem, score, ultima_mensagem,
-  ultima_interacao, mensagens, responsavel, proxima_acao, data_proxima_acao, observacoes
+  ultima_interacao, mensagens, responsavel, proxima_acao, data_proxima_acao, observacoes, anuncio_id, anuncio_titulo
 FROM leads_tdm WHERE telefone = $1 LIMIT 1;""", "={{ [$json.telefone] }}"),
     "Encontrar a conversa do Lead": ("""SELECT id AS conversa_id, lead_id, status, resumo, ultima_mensagem_at, mensagens_total,
   tokens_entrada, tokens_saida
@@ -35,9 +39,11 @@ FROM mensagens_tdm WHERE conversa_id = $1 ORDER BY timestamp_mensagem DESC LIMIT
     "Recuperar ID criado": ("""SELECT id, telefone, nome, etapa, perfil, objetivo, status, origem, score, ultima_mensagem,
   ultima_interacao, mensagens, responsavel
 FROM leads_tdm WHERE telefone = $1 LIMIT 1;""", "={{ [%s.telefone] }}" % T),
-    "Criar o Lead": ("""INSERT INTO leads_tdm (telefone, nome, etapa, status, origem, ultima_mensagem, ultima_interacao, mensagens)
-VALUES ($1, $2, 'NOVO', 'ATIVO', 'WHATSAPP', $3, NOW(), 1);""",
-                     "={{ [%s.telefone, %s.name || null, %s.mensagem] }}" % (T, T, T)),
+    "Criar o Lead": ("""INSERT INTO leads_tdm (telefone, nome, etapa, status, origem, ultima_mensagem, ultima_interacao, mensagens,
+  anuncio_id, anuncio_titulo, ctwa_clid)
+VALUES ($1, $2, 'NOVO', 'ATIVO', $3, $4, NOW(), 1, $5, $6, $7);""",
+                     "={{ [%s.telefone, %s.name || null, %s.anuncio_id ? 'ANUNCIO' : 'WHATSAPP', %s.mensagem, "
+                     "%s.anuncio_id || null, %s.anuncio_titulo || null, %s.ctwa_clid || null] }}" % ((T,) * 7)),
     "Criar Conversa": ("""INSERT INTO conversas_tdm (lead_id, status, ultima_mensagem_at, mensagens_total)
 VALUES ($1, 'ATIVA', NOW(), 0);""", "={{ [$('Recuperar ID criado').item.json.id] }}"),
     "Recuperar Conversa Criada": ("""SELECT id AS conversa_id, lead_id, status, resumo, ultima_mensagem_at, mensagens_total,
@@ -53,9 +59,11 @@ VALUES ($1, $2, 'ENTRADA', 'LEAD', $3, $4, NOW());""",
   updated_at = NOW() WHERE id = $1;""", "={{ [%s] }}" % CONV),
     "Execute a SQL query": ("SELECT id FROM mensagens_tdm WHERE message_id = $1 LIMIT 1;", "={{ [%s.message_id] }}" % T),
     "Atualizar Lead CRM": ("""UPDATE leads_tdm SET etapa = $1, perfil = $2, objetivo = $3, score = $4, proxima_acao = $5,
-  observacoes = $6, ultima_mensagem = $7, ultima_interacao = NOW() WHERE id = $8;""",
-                           "={{ [%s.etapa, %s.perfil, %s.objetivo, %s.score, %s.proxima_acao, %s.observacoes, %s.resposta, %s.lead_id] }}"
-                           % ((C2,) * 8)),
+  observacoes = $6, ultima_mensagem = $7, ultima_interacao = NOW(),
+  anuncio_id = COALESCE($9, anuncio_id), anuncio_titulo = COALESCE($10, anuncio_titulo), ctwa_clid = COALESCE($11, ctwa_clid)
+WHERE id = $8;""",
+                           "={{ [%s.etapa, %s.perfil, %s.objetivo, %s.score, %s.proxima_acao, %s.observacoes, %s.resposta, %s.lead_id, "
+                           "%s.anuncio_id || null, %s.anuncio_titulo || null, %s.ctwa_clid || null] }}" % ((C2,) * 8 + (T,) * 3)),
     "Inserir mensagem": ("""INSERT INTO mensagens_tdm (conversa_id, message_id, direcao, remetente, tipo, conteudo, timestamp_mensagem, modelo)
 VALUES ($1, NULL, 'SAIDA', 'IA', 'text', $2, NOW(), 'gpt-5-nano');""", "={{ [%s.conversa_id, %s.resposta] }}" % (C2, C2)),
     "Atualizar conversas": ("""UPDATE conversas_tdm SET ultima_mensagem_at = NOW(), mensagens_total = mensagens_total + 1,
@@ -69,7 +77,7 @@ diga de forma leve que é a IA da Trademetric e que responde só texto. Depois d
 
 A Trademetric desenvolve e testa todos os dias métodos de investimento quantitativos para a bolsa brasileira (B3).
 O Trademetric Mirror é a plataforma onde a pessoa conhece esse trabalho:
-- Criar a conta é grátis e sem compromisso: %(mirror)s/cadastro
+- Criar a conta é grátis e sem compromisso: {{ $json.link_cadastro }}
 - Aulas gratuitas: o que é copy trade, onde fica o dinheiro, como ler o resultado de um portfólio.
 - Portfólios com o resultado real, a maior queda e o capital mínimo de cada um, e um simulador.
 - O dinheiro fica sempre na corretora da pessoa: o Mirror só envia as ordens para a conta MetaTrader 5 dela.
@@ -79,8 +87,23 @@ Existe também um grupo no WhatsApp onde acompanhamos o trabalho no dia a dia: %
 
 ## SEU OBJETIVO
 
-Ajudar a pessoa a conhecer o trabalho, no ritmo dela. O próximo passo natural é criar a conta grátis e assistir
-à primeira aula. Você não vende e não qualifica.
+Você é também o suporte do Mirror.
+- Para quem ainda não tem conta: ajudar a pessoa a conhecer o trabalho, no ritmo dela. O próximo passo natural é
+  criar a conta grátis e assistir à primeira aula. Você não vende e não qualifica.
+- Para quem já tem conta: ajudar a usar o Mirror (aulas, portfólios, conectar a conta MetaTrader 5, assinatura),
+  com base na BASE DE CONHECIMENTO. Não mande o link do cadastro para quem já tem conta: mande %(mirror)s/login
+
+## QUEM ESTÁ ESCREVENDO
+
+{{ $json.conta_texto }}
+{{ $json.anuncio_titulo ? 'Chegou por um anúncio: ' + $json.anuncio_titulo : '' }}
+
+## BASE DE CONHECIMENTO (as dúvidas frequentes oficiais do Mirror)
+
+Responda dúvidas de uso e de funcionamento com base nela, com as suas palavras e de forma curta. Se a resposta
+não estiver nela nem no resto deste texto, não invente: chame o Sidnei.
+
+{{ $json.base_texto }}
 
 ## COMO CONVERSAR
 
@@ -238,6 +261,40 @@ return [{ json: {
   phone_number_id: $('When Executed by Another Workflow').item.json.phone_number_id,
 } }];"""
 
+CONTEXTO = r"""// What the AI needs besides the conversation: who is writing, the Mirror's FAQ, the sign-up link with its origin
+const ctx = $('Edit Fields').item.json;
+const trigger = $('When Executed by Another Workflow').item.json;
+const lead = $('Encontrar o Lead no DB').item.json || {};
+const conta = ($('Conta no Mirror').item.json || {}).account;
+const base = $('Base do Mirror').item.json || {};
+const ad = trigger.anuncio_id || lead.anuncio_id || '';
+const link = '%(mirror)s/cadastro?utm_source=whatsapp&utm_medium=ia'
+  + (ad ? '&utm_campaign=anuncio&ad_id=' + encodeURIComponent(ad) : '&utm_campaign=conversa');
+const etapas = {
+  lead: 'tem conta grátis no Mirror e ainda não assinou nenhum portfólio',
+  subscriber: 'é assinante de um portfólio no Mirror',
+  churned: 'já foi assinante; a cópia terminou',
+};
+let conta_texto = 'Não há conta no Mirror com este número (a pessoa pode não ter conta, ou ter usado outro número no cadastro).';
+if (conta) {
+  conta_texto = [
+    'A pessoa ' + (etapas[conta.stage] || 'tem conta no Mirror') + '.',
+    conta.first_name ? 'Primeiro nome no cadastro: ' + conta.first_name + '.' : '',
+    conta.email_verified ? '' : 'Ainda não confirmou o e-mail do cadastro.',
+    'Aulas concluídas: ' + (conta.lessons_done || 0) + ' de ' + (conta.lessons_total || 0) + '.',
+    conta.checkout_listing ? 'Começou a assinar o portfólio ' + conta.checkout_listing.title + ' e não concluiu.' : '',
+    conta.pending_connection ? 'Assinou, mas ainda não conectou a conta MetaTrader 5: a cópia só começa depois disso.' : '',
+    conta.cancel_scheduled ? 'Pediu o cancelamento; a assinatura termina no fim do período pago.' : '',
+  ].filter(Boolean).join(' ');
+}
+const faq = (base.faq || []).map(f => 'P: ' + f.question + '\nR: ' + f.answer).join('\n\n');
+const portfolios = (base.portfolios || []).map(p => '- ' + p.title + ': ' + p.url).join('\n');
+let base_texto = (faq || '(sem dúvidas frequentes publicadas)')
+  + (portfolios ? '\n\nPortfólios disponíveis (só o nome e o endereço; nunca recomende um):\n' + portfolios : '');
+if (base_texto.length > 15000) base_texto = base_texto.slice(0, 15000);
+return [{ json: { ...ctx, link_cadastro: link, conta_texto, base_texto, anuncio_titulo: trigger.anuncio_titulo || lead.anuncio_titulo || '' } }];""" % {"mirror": MIRROR}
+
+
 SAIDA = r"""const r = $('Code in JavaScript2').item.json;
 return [{ json: {
   nome: r.nome ?? null, telefone: String(r.telefone), conversa_id: String(r.conversa_id),
@@ -319,8 +376,28 @@ def upgrade(w):
                    "options": {"queryReplacement": "={{ [%s.lead_id] }}" % C2}},
                   [x + 440, y - 320], credentials=mysql_cred),
         ]
+    # Who is writing and what the Mirror says about itself, between Edit Fields and the two AIs
+    ex, ey = nodes["Edit Fields"]["position"]
+    if "Conta no Mirror" not in nodes:
+        get = lambda name, url, pos, **extra: _node(name, "n8n-nodes-base.httpRequest", 4.4, {  # noqa: E731
+            "url": url, "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+            "options": {"timeout": 8000}}, pos, credentials=CRED_MIRROR, onError="continueRegularOutput",
+            alwaysOutputData=True, **extra)
+        w["nodes"] += [
+            get("Conta no Mirror", "=%s/integrations/funnel/contact?phone={{ encodeURIComponent($json.telefone) }}" % MIRROR,
+                [ex, ey + 220]),
+            get("Base do Mirror", f"{MIRROR}/integrations/funnel/knowledge", [ex + 220, ey + 220]),
+            _node("Contexto", "n8n-nodes-base.code", 2, {"jsCode": CONTEXTO}, [ex + 440, ey + 220]),
+        ]
+    else:
+        next(n for n in w["nodes"] if n["name"] == "Contexto")["parameters"]["jsCode"] = CONTEXTO
     c = w["connections"]
     to = lambda name: {"main": [[{"node": name, "type": "main", "index": 0}]]}  # noqa: E731
+    c["Edit Fields"] = to("Conta no Mirror")
+    c["Conta no Mirror"] = to("Base do Mirror")
+    c["Base do Mirror"] = to("Contexto")
+    c["Contexto"] = {"main": [[{"node": "IA Atendimento", "type": "main", "index": 0},
+                              {"node": "IA CRM", "type": "main", "index": 0}]]}
     c["Code in JavaScript2"] = to("Chamar o Sidnei?")
     c["Chamar o Sidnei?"] = {"main": [[{"node": "Avisar o Sidnei", "type": "main", "index": 0}],
                                       [{"node": "Atualizar Lead CRM", "type": "main", "index": 0}]]}
@@ -331,8 +408,20 @@ def upgrade(w):
     return w
 
 
+REFERRAL = (("anuncio_id", "source_id"), ("anuncio_titulo", "headline"), ("ctwa_clid", "ctwa_clid"))
+
+
 def entry_reply(w):
-    """The entry flow's "Preparar Resposta WhatsApp" builds the reply as an object too."""
+    """The entry flow's "Preparar Resposta WhatsApp" builds the reply as an object too, and "Resumir o payload"
+    keeps the ad of a click-to-WhatsApp conversation (the message's referral)."""
+    for n in w["nodes"]:
+        if n["name"] == "Resumir o payload":
+            assigns = n["parameters"]["assignments"]["assignments"]
+            have = {a["name"] for a in assigns}
+            for name, field in REFERRAL:
+                if name not in have:
+                    assigns.append({"id": str(uuid.uuid4()), "name": name, "type": "string", "value": (
+                        "={{ $json.body.entry[0].changes[0].value.messages[0].referral?.%s || '' }}" % field)})
     for n in w["nodes"]:
         if n["name"] == "Preparar Resposta WhatsApp":
             n["parameters"]["jsonOutput"] = ("={{ JSON.stringify({ telefone: $json.telefone, phone_number_id: "
