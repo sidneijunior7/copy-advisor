@@ -1,6 +1,7 @@
 """Builds "TDM Funil - SAIR": a sub-workflow for the WhatsApp entry (Workflow de Validação API WhatsApp) to call
 before the AI attendant. When the message is SAIR (or PARAR, STOP, CANCELAR), it takes the consent back in the
-Mirror, answers that it is done, and returns handled = true so the caller skips the AI; otherwise handled = false.
+Mirror, answers that it is done, and returns handled = true so the caller skips the AI; otherwise it returns the
+message's fields as they came, with handled = false.
 
     python tools/n8n/build_sair.py
 
@@ -41,7 +42,9 @@ def build():
               "specifyBody": "json", "jsonBody": REPLY, "options": {}},
              [700, -100], CRED_META, onError="continueRegularOutput"),
         node("Tratado", "n8n-nodes-base.set", 3.4, {"mode": "raw", "jsonOutput": '={ "handled": true }', "options": {}}, [940, -100]),
-        node("Não é SAIR", "n8n-nodes-base.set", 3.4, {"mode": "raw", "jsonOutput": '={ "handled": false }', "options": {}}, [460, 120]),
+        # The message as it came, so the caller hands it on to the AI attendant unchanged
+        node("Não é SAIR", "n8n-nodes-base.code", 2,
+             {"jsCode": "return $input.all().map(i => ({ json: { ...i.json, handled: false } }));"}, [460, 120]),
     ]
     connections = {
         "Entrada": link("É SAIR?"),
