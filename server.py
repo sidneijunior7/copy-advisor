@@ -2197,6 +2197,10 @@ class FunnelEmailIn(BaseModel):
     subject: str = Field(min_length=1, max_length=150, pattern=hosting.ONE_LINE)
     body: str = Field(min_length=1, max_length=8000)
 
+class FunnelAlertIn(BaseModel):
+    subject: str = Field(min_length=1, max_length=150, pattern=hosting.ONE_LINE)
+    body: str = Field(min_length=1, max_length=8000)
+
 class FunnelOptoutIn(BaseModel):
     phone: str = Field(min_length=8, max_length=30)
 
@@ -2213,6 +2217,13 @@ def funnel_email(data: FunnelEmailIn, db: Session = Depends(get_db)):
     if sent:
         logger.info(f"Funnel email '{data.subject}' queued to client {data.user_id}")
     return {"sent": sent, "reason": reason}
+
+@app.post("/integrations/funnel/alert", dependencies=[Depends(funnel_caller)])
+def funnel_alert(data: FunnelAlertIn, db: Session = Depends(get_db)):
+    """An alert to the Trademetric team, e.g. a WhatsApp lead who asked for a person."""
+    count = funnel.alert_team(db, data.subject, data.body)
+    logger.info(f"Funnel alert '{data.subject}' sent to {count} team account(s)")
+    return {"sent": count}
 
 @app.post("/integrations/funnel/whatsapp-optout", dependencies=[Depends(funnel_caller)])
 def funnel_whatsapp_optout(data: FunnelOptoutIn, db: Session = Depends(get_db)):

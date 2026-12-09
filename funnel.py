@@ -118,6 +118,18 @@ def send_email(db: Session, user_id: int, subject: str, body: str) -> Tuple[bool
     return True, "queued"
 
 
+def alert_team(db: Session, subject: str, body: str) -> int:
+    """An alert from the automations (a WhatsApp lead asking for a person) to the Trademetric team: every active
+    TDM_DEV account. How many were emailed."""
+    if not mailer.enabled():
+        return 0
+    team = db.query(models.User).filter(models.User.role == "TDM_DEV", models.User.status == "active",
+                                        models.User.closed_at.is_(None)).all()
+    for user in team:
+        mailer.send(user.email, subject, body.rstrip() + "\n")
+    return len(team)
+
+
 # --- Where each client is ---
 
 def _utc(t: Optional[datetime.datetime]) -> Optional[datetime.datetime]:

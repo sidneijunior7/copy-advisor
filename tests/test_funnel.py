@@ -259,3 +259,26 @@ def test_dates_with_a_zone_come_out_as_plain_utc():
     assert funnel._iso(aware) == "2026-12-09T16:12:49Z"
     assert funnel._iso(datetime.datetime(2026, 12, 9, 16, 12, 49, 123)) == "2026-12-09T16:12:49Z"
     assert funnel._utc(aware) < datetime.datetime(2026, 12, 9, 17)  # Compares with naive UTC without raising
+
+
+def test_an_alert_goes_to_the_team_only(client, key, outbox):
+    """A WhatsApp lead who asked for a person: the TDM_DEV accounts are told, clients are not."""
+    dev_email, _ = sign_up(client)
+    client_email, _ = sign_up(client)
+    db = database.SessionLocal()
+    try:
+        db.query(models.User).filter(models.User.email == dev_email).update({"role": "TDM_DEV"})
+        db.commit()
+        team = db.query(models.User).filter(models.User.role == "TDM_DEV", models.User.status == "active",
+                                            models.User.closed_at.is_(None)).count()
+    finally:
+        db.close()
+    before = len(outbox)
+    r = client.post("/integrations/funnel/alert", headers=key,
+                    json={"subject": "Lead pediu atendimento", "body": "Telefone: 5511999999999"})
+    assert r.status_code == 200 and r.json() == {"sent": team}
+    to = [m[0] for m in outbox[before:]]
+    assert dev_email in to and client_email not in to
+    assert client.post("/integrations/funnel/alert", headers=key,
+                       json={"subject": "Duas\nlinhas", "body": "x"}).status_code == 422
+    assert client.post("/integrations/funnel/alert", json={"subject": "x", "body": "x"}).status_code == 401
