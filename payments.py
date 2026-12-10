@@ -104,8 +104,6 @@ def _client_for_listing(listing: models.Listing) -> Tuple[stripe.StripeClient, O
     owner = listing.portfolio.owner if listing.portfolio else None
     if owner is not None and owner.stripe_secret_key_enc:
         return _client_for_key(_decrypt(owner.stripe_secret_key_enc)), owner.id
-    if enabled():
-        return _client(), None
     raise PaymentError("Configure sua chave da Stripe na Vitrine antes de adicionar planos", 409)
 
 
@@ -425,6 +423,9 @@ def sync(db: Session, s: dict, now: datetime.datetime,
         if listing_owner_id != owner_user_id or sub.stripe_owner_user_id not in (None, owner_user_id):
             logger.warning(f"Stripe subscription {s['id']}: webhook owner {owner_user_id} does not match subscription {sub.id}")
             return None, False
+    elif sub.stripe_owner_user_id is not None:
+        logger.warning(f"Stripe subscription {s['id']}: platform webhook ignored for manager-owned subscription {sub.id}")
+        return None, False
     if sub.stripe_subscription_id not in (None, s["id"]):
         logger.error(f"Subscription {sub.id}: paid twice in Stripe ({sub.stripe_subscription_id} and {s['id']}): refund one")
         return sub, False

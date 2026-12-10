@@ -129,7 +129,9 @@ def fake(monkeypatch):
     fake.updates, fake.cancelled, fake.item_changes = [], [], []
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_x")
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setenv("HOSTING_SECRET", Fernet.generate_key().decode())
     monkeypatch.setattr(payments, "_client", lambda: fake)
+    monkeypatch.setattr(payments, "_client_for_key", lambda _: fake)
     return fake
 
 
@@ -139,11 +141,33 @@ def client():
         yield c
 
 
+def configure_manager_stripe(client, mgr, secret_key="sk_test_mgrtest1234", webhook_secret=SECRET):
+    r = client.put("/me/stripe", headers=mgr, json={"secret_key": secret_key, "webhook_secret": webhook_secret})
+    assert r.status_code == 200, r.text
+    return r.json()["webhook_url"].rsplit("/", 1)[1]
+
+
 def send(client, event, secret=SECRET):
+    obj = (event.get("data") or {}).get("object") or {}
+    ours = (obj.get("metadata") or {}).get("subscription_id") or obj.get("client_reference_id")
+    stripe_id = obj.get("subscription") if obj.get("mode") == "subscription" else obj.get("id")
+    path = "/api/stripe/webhook"
+    db = database.SessionLocal()
+    try:
+        sub = None
+        if ours and str(ours).isdigit():
+            sub = db.get(models.Subscription, int(ours))
+        elif stripe_id and str(stripe_id).startswith("sub_"):
+            sub = db.query(models.Subscription).filter(models.Subscription.stripe_subscription_id == stripe_id).first()
+        if sub is not None and sub.stripe_owner_user_id is not None:
+            owner = db.get(models.User, sub.stripe_owner_user_id)
+            if owner and owner.stripe_webhook_token:
+                path = f"/api/stripe/webhook/{owner.stripe_webhook_token}"
+    finally:
+        db.close()
     body = json.dumps(event)
     header = stripe.WebhookSignature.generate_signature_header(body, secret)
-    return client.post("/api/stripe/webhook", content=body, headers={"stripe-signature": header,
-                                                                     "content-type": "application/json"})
+    return client.post(path, content=body, headers={"stripe-signature": header, "content-type": "application/json"})
 
 
 def new_prices(fake):
@@ -160,6 +184,7 @@ def stripe_listing(client, fake):
     portfolio_id, _ = make_portfolio(manager_id, with_strategy=True)
     assert client.put("/me/profile", headers=mgr, json={"name": "Gestor Teste"}).status_code == 200
     verified_seller(client, mgr)
+    configure_manager_stripe(client, mgr)
     r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr,
                    json={**LISTING, "title": f"Stripe {uuid.uuid4().hex[:6]}", "price": 1, "default_days": 7,
                          "plans": [{"stripe_price_id": small, "max_lots": 2}, {"stripe_price_id": big, "max_lots": 5}]})
@@ -265,7 +290,7 @@ def test_paying_approves_the_request_and_each_renewal_extends_the_license(client
     assert 61 <= (datetime.datetime.fromisoformat(lic["expires_at"]) - datetime.datetime.utcnow()).days <= 62
     assert lic["billing"]["status"] == "past_due"
 
-    assert client.post("/me/billing/portal", headers=cli).json()["url"] == "https://billing.stripe.test/cus_1"
+    assert client.post(f"/me/subscriptions/{sub['id']}/portal", headers=cli).json()["url"] == "https://billing.stripe.test/cus_1"
 
 
 def test_the_client_changes_the_plan_in_the_mirror(client, fake):
@@ -350,6 +375,14 @@ def test_without_stripe_the_listing_keeps_the_manual_flow(client, monkeypatch):
     r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr, json=LISTING)
     assert r.status_code == 200 and not r.json()["pay_online"] and r.json()["plans"] == []
     assert client.post("/api/stripe/webhook", content=b"{}").status_code == 503
+
+
+def test_platform_stripe_key_never_allows_manager_plans_without_manager_key(client, fake):
+    manager_id, mgr = make_manager()
+    portfolio_id, _ = make_portfolio(manager_id)
+    r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr,
+                   json={**LISTING, "plans": [{"stripe_price_id": "price_x", "max_lots": 1}]})
+    assert r.status_code == 409
 
 
 # --- Hosting ---
@@ -536,7 +569,16 @@ def test_the_admins_hear_of_a_paid_terminal_waiting_for_a_pod(client, hosting_on
 
 
 def legacy_bundle(client, s):
-    """Simulates a portfolio subscription created before hosting became a separate checkout."""
+    """Simulates a portfolio subscription created on the platform account before hosting became a separate checkout."""
+    db = database.SessionLocal()
+    try:
+        sub = db.query(models.Subscription).filter(models.Subscription.stripe_subscription_id == s["id"]).one()
+        sub.stripe_owner_user_id = None
+        if sub.stripe_customer_id and not sub.client.stripe_customer_id:
+            sub.client.stripe_customer_id = sub.stripe_customer_id
+        db.commit()
+    finally:
+        db.close()
     s["items"]["data"].append({
         "id": f"si_{s['id']}_h", "price": {"id": "price_hosting"}, "quantity": 1,
         "current_period_end": s["items"]["data"][0]["current_period_end"],
@@ -665,6 +707,7 @@ def per_contract_listing(client, fake, cents=2990, unit_lots=1):
     portfolio_id, _ = make_portfolio(manager_id, with_strategy=True)
     assert client.put("/me/profile", headers=mgr, json={"name": "Gestor Teste"}).status_code == 200
     verified_seller(client, mgr)
+    configure_manager_stripe(client, mgr)
     r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr,
                    json={**LISTING, "title": f"Por contrato {uuid.uuid4().hex[:6]}", "price": 1, "default_days": 7,
                          "plans": [{"stripe_price_id": price, "max_lots": unit_lots, "per_contract": True}]})
