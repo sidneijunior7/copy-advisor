@@ -47,7 +47,7 @@ export default function MySubscriptions() {
 
     if (!rows || rows.length === 0) return null;
     return (
-        <Card title="Pedidos de assinatura" description="Pago online ou aprovado pelo trader, a licença aparece aqui embaixo." icon={<ShoppingBag />}>
+        <Card title="Pedidos de assinatura" description="Pedidos aguardando pagamento ou aprovação do trader. Assim que confirmados, aparecem em Minhas cópias." icon={<ShoppingBag />}>
             <ul className="divide-y divide-border">
                 {rows.slice(0, 10).map(s => {
                     const status = SUBSCRIPTION_STATUS[s.status];

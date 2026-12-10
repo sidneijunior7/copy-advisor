@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useOutletContext } from 'react-router-dom';
-import { Briefcase, CreditCard, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, Users, X, type LucideIcon } from 'lucide-react';
+import { Briefcase, CreditCard, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, User, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
@@ -12,7 +12,7 @@ type NavItem = { path: string; label: string; icon: LucideIcon; end?: boolean; s
 type NavSection = { title: string; items: NavItem[] };
 
 // Pages in streaming mode take the whole screen: the sidebar slides away, and a button brings it back
-const IMMERSIVE = ['/client/education'];
+const isImmersivePath = (pathname: string) => /^\/client\/education\/\d+/.test(pathname);
 type SidebarControl = { collapsed: boolean; show: () => void };
 const RAIL_KEY = 'mirror:sidebar-rail';
 
@@ -22,21 +22,21 @@ export function ShowSidebarButton({ overlay, className }: { overlay?: boolean; c
     if (!sidebar?.collapsed) return null;
     return (
         <button type="button" onClick={sidebar.show} aria-label="Mostrar o menu" title="Mostrar o menu"
-            className={cn('hidden size-9 shrink-0 animate-fade-in items-center justify-center rounded-full transition-colors md:flex',
-                overlay ? 'bg-black/40 text-white backdrop-blur hover:bg-white/20' : 'text-muted-foreground hover:bg-accent hover:text-foreground', className)}>
-            <PanelLeftOpen className="size-5" />
+            className={cn('hidden h-9 shrink-0 animate-fade-in items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors md:flex',
+                overlay ? 'bg-black/50 text-white backdrop-blur hover:bg-black/70' : 'border border-border bg-card text-foreground hover:bg-accent', className)}>
+            <PanelLeftOpen className="size-4" />
+            <span>Menu</span>
         </button>
     );
 }
 
-// The client's five places, also the tab bar at the bottom of a phone. The lessons are one of them: a new
-// account comes to look around before it copies anything
+// The client's five clear destinations, matching the phone's bottom tab bar
 const CLIENT_TABS: NavItem[] = [
     { path: '/client', label: 'Início', icon: LayoutDashboard, end: true },
     { path: '/client/licenses', label: 'Minhas cópias', icon: KeyRound, short: 'Cópias' },
-    { path: '/client/subscriptions', label: 'Minhas assinaturas', icon: CreditCard, short: 'Assinaturas' },
-    { path: '/marketplace', label: 'Portfólios', icon: Store },
-    { path: '/client/education', label: 'Educacional', icon: GraduationCap, short: 'Aulas' },
+    { path: '/client/subscriptions', label: 'Assinaturas', icon: CreditCard, short: 'Assinaturas' },
+    { path: '/marketplace', label: 'Explorar', icon: Store, short: 'Explorar' },
+    { path: '/client/education', label: 'Ajuda e Aulas', icon: GraduationCap, short: 'Ajuda' },
 ];
 
 const navByRole: Record<string, NavSection[]> = {
@@ -82,15 +82,8 @@ const navByRole: Record<string, NavSection[]> = {
     }],
     CLIENT: [
         {
-            title: 'Conta',
+            title: 'Menu',
             items: CLIENT_TABS,
-        },
-        {
-            title: 'Mais',
-            items: [
-                { path: '/client/hosting', label: 'Hospedagem', icon: Server },
-                { path: '/client/install', label: 'Instalar o EA', icon: Download },
-            ],
         },
     ],
 };
@@ -175,13 +168,31 @@ function SidebarContent({ onNavigate, onCollapse, onExpand, rail }: { onNavigate
 
             <div className={cn('mt-auto space-y-2 border-t border-sidebar-border', rail ? 'p-3' : 'p-4')}>
                 {user && (rail ? (
-                    <div className="flex justify-center" title={user.sub}><ThemeToggle /></div>
+                    <div className="flex flex-col items-center gap-2">
+                        {user.role === 'CLIENT' && (
+                            <NavLink to="/client/account" onClick={onNavigate} title="Minha conta" aria-label="Minha conta"
+                                className={({ isActive }) => cn(navLink, 'justify-center px-0 w-full', isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : navIdle)}>
+                                <User className="h-4 w-4 shrink-0" />
+                            </NavLink>
+                        )}
+                        <ThemeToggle />
+                    </div>
                 ) : (
                     <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0 px-3 py-1">
-                            <p className="truncate text-xs text-sidebar-foreground/80" title={user.sub}>{user.sub}</p>
-                            <p className="text-[11px] text-sidebar-foreground/50">{roleLabels[user.role] ?? user.role}</p>
-                        </div>
+                        {user.role === 'CLIENT' ? (
+                            <NavLink to="/client/account" onClick={onNavigate}
+                                className={({ isActive }) => cn('min-w-0 flex-1 rounded-lg px-3 py-1.5 transition-colors', isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50')}>
+                                <p className="truncate text-xs font-medium text-sidebar-foreground/90" title={user.sub}>{user.sub}</p>
+                                <p className="flex items-center gap-1 text-[11px] text-primary">
+                                    <User className="size-3" /> Minha conta
+                                </p>
+                            </NavLink>
+                        ) : (
+                            <div className="min-w-0 px-3 py-1">
+                                <p className="truncate text-xs text-sidebar-foreground/80" title={user.sub}>{user.sub}</p>
+                                <p className="text-[11px] text-sidebar-foreground/50">{roleLabels[user.role] ?? user.role}</p>
+                            </div>
+                        )}
                         <ThemeToggle />
                     </div>
                 ))}
@@ -217,7 +228,7 @@ export default function AppLayout() {
     const { user } = useAuth();
     const tabs = user?.role === 'CLIENT';
     const [isMobileOpen, setIsMobileOpen] = useState(false);
-    const immersive = IMMERSIVE.some(p => location.pathname === p || location.pathname.startsWith(`${p}/`));
+    const immersive = isImmersivePath(location.pathname);
     const [collapsed, setCollapsed] = useState(immersive);
     // Entering a page in streaming mode collapses the sidebar (with the slide), leaving it brings it back
     const [wasImmersive, setWasImmersive] = useState(immersive);
@@ -255,13 +266,25 @@ export default function AppLayout() {
             {/* Mobile Header */}
             <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
                 <Logo />
-                <button
-                    onClick={() => setIsMobileOpen(true)}
-                    className="rounded-lg p-2 text-foreground transition-colors hover:bg-accent"
-                    aria-label="Abrir menu"
-                >
-                    <Menu className="h-6 w-6" />
-                </button>
+                <div className="flex items-center gap-1">
+                    {tabs && (
+                        <NavLink
+                            to="/client/account"
+                            className={({ isActive }) => cn('rounded-lg p-2 transition-colors', isActive ? 'bg-accent text-primary' : 'text-foreground hover:bg-accent')}
+                            aria-label="Minha conta"
+                            title="Minha conta"
+                        >
+                            <User className="h-5 w-5" />
+                        </NavLink>
+                    )}
+                    <button
+                        onClick={() => setIsMobileOpen(true)}
+                        className="rounded-lg p-2 text-foreground transition-colors hover:bg-accent"
+                        aria-label="Abrir menu"
+                    >
+                        <Menu className="h-6 w-6" />
+                    </button>
+                </div>
             </header>
 
             {/* Mobile Drawer */}

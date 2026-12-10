@@ -199,7 +199,7 @@ function Toolbar({ overlay, tab, onTab, faqs, query, onQuery }: {
         <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2', overlay ? 'px-4 pt-4 md:px-6 md:pt-5 lg:px-10' : '')}>
             <h1 className={cn('flex items-center gap-2 font-spartan text-xl font-bold tracking-tight', searching && 'hidden sm:flex')}>
                 <ShowSidebarButton overlay={overlay} className="-ml-1 mr-1" />
-                <GraduationCap className="size-5 text-primary" /> Educacional
+                <GraduationCap className="size-5 text-primary" /> Ajuda e Aulas
             </h1>
             {/* On phones the tabs go under the title and the search, as in a streaming app */}
             <nav className={cn('order-last flex w-full items-center gap-1 sm:order-none sm:w-auto', searching && 'hidden sm:flex')} role="tablist">
@@ -384,7 +384,7 @@ function LessonView({ data, lessonId, onProgress }: { data: MyEducation; lessonI
                 <div className="mb-3 flex h-9 items-center gap-2">
                     <ShowSidebarButton className="-ml-1" />
                     <Link to="/client/education" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-                        <ArrowLeft className="size-4" /> Educacional
+                        <ArrowLeft className="size-4" /> Ajuda e Aulas
                     </Link>
                 </div>
                 {/* Almost full screen: as wide as the height lets it be, leaving the lessons' row peeking above the fold */}
@@ -477,7 +477,7 @@ export default function Education() {
     if (modules.length === 0 && data.faqs.length === 0) {
         return (
             <div className="space-y-6">
-                <h1 className="flex items-center gap-2 font-spartan text-xl font-bold tracking-tight"><GraduationCap className="size-5 text-primary" /> Educacional</h1>
+                <h1 className="flex items-center gap-2 font-spartan text-xl font-bold tracking-tight"><GraduationCap className="size-5 text-primary" /> Ajuda e Aulas</h1>
                 <div className="panel">
                     <EmptyState icon={<GraduationCap />} title="Nenhum conteúdo ainda"
                         description="Quando o seu trader publicar tutoriais e respostas às dúvidas mais comuns, eles aparecem aqui." />
@@ -514,8 +514,19 @@ export default function Education() {
                         {tab === 'faq' && (faqs.length ? <FaqList faqs={faqs} /> : <div className="panel"><EmptyState icon={<HelpCircle />} title="Nada encontrado" description="Tente outra palavra, ou procure nas aulas." /></div>)}
                     </div>
                 ) : tab === 'faq' ? (
-                    data.faqs.length ? <div className="max-w-3xl"><FaqList faqs={data.faqs} /></div>
-                        : <div className="panel"><EmptyState icon={<HelpCircle />} title="Nenhuma dúvida respondida ainda" /></div>
+                    <div className="max-w-3xl space-y-6">
+                        {data.faqs.length ? <FaqList faqs={data.faqs} />
+                            : <div className="panel"><EmptyState icon={<HelpCircle />} title="Nenhuma dúvida respondida ainda" /></div>}
+                        <div className="panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <p className="text-sm font-semibold">Usa o MetaTrader 5 no seu próprio computador?</p>
+                                <p className="text-xs text-muted-foreground">Veja o guia passo a passo de instalação do robô (EA).</p>
+                            </div>
+                            <Link to="/client/install" className="shrink-0">
+                                <Button size="sm" variant="outline">Guia de instalação <ArrowRight className="size-3.5" /></Button>
+                            </Link>
+                        </div>
+                    </div>
                 ) : modules.length === 0 ? (
                     <div className="panel"><EmptyState icon={<Search />} title="Nenhuma aula ainda" description="Veja as respostas em Dúvidas frequentes." /></div>
                 ) : (

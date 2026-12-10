@@ -39,7 +39,7 @@ import MyLicenses from './pages/client/MyLicenses';
 import LicenseDetail from './pages/client/LicenseDetail';
 import ClientInstall from './pages/client/ClientInstall';
 import MySubscriptionsPage from './pages/client/MySubscriptionsPage';
-import ClientHostingPage from './pages/client/ClientHostingPage';
+import ClientAccountPage from './pages/client/ClientAccountPage';
 import ClientEducation from './pages/client/Education';
 
 function NavigateWrapper() {
@@ -47,6 +47,12 @@ function NavigateWrapper() {
   if (user?.role === 'TDM_DEV') return <Navigate to="/dev" replace />;
   if (user?.role === 'MANAGER') return <Navigate to="/manager" replace />;
   return <Navigate to="/client" replace />;
+}
+
+// Logged-in clients stay inside AppLayout when browsing portfolios so the sidebar and bottom bar never vanish
+function MarketplaceLayout() {
+  const { user } = useAuth();
+  return user?.role === 'CLIENT' ? <AppLayout /> : <PublicLayout />;
 }
 
 // A visitor lands on the marketplace, a signed-in user on their panel
@@ -85,10 +91,12 @@ function App() {
             <Route path="/verificar-email" element={<VerifyEmail />} />
             <Route path="/parar-emails" element={<StopEmails />} />
 
-            {/* Public: anyone can open the marketplace */}
-            <Route element={<PublicLayout />}>
+            {/* Marketplace: uses AppLayout for logged-in clients, PublicLayout for visitors and other roles */}
+            <Route element={<MarketplaceLayout />}>
               <Route path="/marketplace" element={<Catalog />} />
               <Route path="/marketplace/:slug" element={<ListingPage />} />
+            </Route>
+            <Route element={<PublicLayout />}>
               <Route path="/termos" element={<TermsPage />} />
               <Route path="/privacidade" element={<PrivacyPage />} />
               <Route path="/cookies" element={<CookiePolicyPage />} />
@@ -130,7 +138,8 @@ function App() {
                 <Route path="licenses" element={<MyLicenses />} />
                 <Route path="licenses/:id" element={<LicenseDetail />} />
                 <Route path="subscriptions" element={<MySubscriptionsPage />} />
-                <Route path="hosting" element={<ClientHostingPage />} />
+                <Route path="account" element={<ClientAccountPage />} />
+                <Route path="hosting" element={<Navigate to="/client/subscriptions" replace />} />
                 <Route path="install" element={<ClientInstall />} />
                 <Route path="education" element={<ClientEducation />} />
                 <Route path="education/:lessonId" element={<ClientEducation />} />

@@ -56,20 +56,12 @@ function Trust({ listing, copiers }: { listing: PublicListing; copiers: string |
     );
 }
 
-function SubscribeBox({ listing, copiers }: { listing: PublicListing; copiers: string | null }) {
+function SubscribeBox({ listing, copiers, mine }: { listing: PublicListing; copiers: string | null; mine: ClientLicense | null }) {
     const { user } = useAuth();
     const [params] = useSearchParams();
     const urlCode = params.get('codigo')?.trim() ?? ''; // From a campaign's link
-    const [mine, setMine] = useState<ClientLicense | null>(null); // A license of this portfolio the client has already
     const [codeOpen, setCodeOpen] = useState(false);
     const href = checkoutHref(listing.slug, urlCode);
-
-    useEffect(() => {
-        if (user?.role !== 'CLIENT') return;
-        api.get<MyLicenses>('/me/licenses')
-            .then(res => setMine(res.data.licenses.find(l => l.listing_slug === listing.slug) ?? null))
-            .catch(e => console.error(e));
-    }, [user, listing.slug]);
 
     if (user && user.role !== 'CLIENT') {
         return <p className="text-sm text-muted-foreground">Entre com uma conta de cliente para assinar.</p>;
@@ -145,7 +137,9 @@ function Headline({ listing }: { listing: PublicListing }) {
 export default function ListingPage() {
     const { slug } = useParams();
     const [params] = useSearchParams();
+    const { user } = useAuth();
     const [listing, setListing] = useState<PublicListing | null>(null);
+    const [mine, setMine] = useState<ClientLicense | null>(null);
     const [missing, setMissing] = useState(false);
     const [days, setDays] = useState(90);
     const [stats, setStats] = useState<PortfolioPerformance | null>(null);
@@ -162,6 +156,13 @@ export default function ListingPage() {
             .then(res => setListing(res.data))
             .catch(e => { console.error(e); setMissing(true); });
     }, [slug]);
+
+    useEffect(() => {
+        if (user?.role !== 'CLIENT' || !slug) return;
+        api.get<MyLicenses>('/me/licenses')
+            .then(res => setMine(res.data.licenses.find(l => l.listing_slug === slug) ?? null))
+            .catch(e => console.error(e));
+    }, [user, slug]);
 
     const changeDays = (value: number) => {
         setLoading(true);
@@ -214,8 +215,9 @@ export default function ListingPage() {
         ? `${followers.followers.toLocaleString('pt-BR')} ${followers.followers === 1 ? 'conta copiou' : 'contas copiaram'}${periodName ? ` (${periodName})` : ''}`
         : null;
 
+    const isClient = user?.role === 'CLIENT';
     return (
-        <div className="space-y-8 pb-20 lg:pb-0">
+        <div className={cn('space-y-8', isClient ? 'pb-36 md:pb-20 lg:pb-0' : 'pb-20 lg:pb-0')}>
             <Link to="/marketplace" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
                 <ArrowLeft className="size-4" /> Portfólios
             </Link>
@@ -276,16 +278,29 @@ export default function ListingPage() {
                             </span>
                         </p>
                     )}
-                    <SubscribeBox listing={listing} copiers={copiers} />
+                    <SubscribeBox listing={listing} copiers={copiers} mine={mine} />
                     <SellerInfo seller={listing.seller} fallbackName={listing.manager.name} className="border-t border-border pt-4" />
                     <p className="text-xs text-muted-foreground">Resultados passados não garantem resultados futuros. Operar envolve risco de perda.</p>
                 </aside>
             </div>
 
-            <div className={cn('fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur transition-transform lg:hidden', boxVisible && 'translate-y-full')}>
+            <div className={cn(
+                'fixed inset-x-0 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur transition-transform lg:hidden',
+                isClient ? 'bottom-[calc(3.75rem+env(safe-area-inset-bottom))] md:bottom-0' : 'bottom-0',
+                boxVisible && 'translate-y-full',
+            )}>
                 <div className="mx-auto flex max-w-[1760px] items-center justify-between gap-3">
-                    <p className="min-w-0 truncate font-semibold">{priceLabel(listing)}</p>
-                    <Link to={href}><Button>{params.get('codigo') && listing.has_promo ? 'Ativar com o código' : 'Simular meu plano'} <ArrowRight /></Button></Link>
+                    {mine ? (
+                        <>
+                            <p className="min-w-0 truncate text-sm font-semibold">Você já copia este portfólio</p>
+                            <Link to={`/client/licenses/${mine.id}`}><Button>Ver minha cópia <ArrowRight /></Button></Link>
+                        </>
+                    ) : (
+                        <>
+                            <p className="min-w-0 truncate font-semibold">{priceLabel(listing)}</p>
+                            <Link to={href}><Button>{params.get('codigo') && listing.has_promo ? 'Ativar com o código' : 'Simular meu plano'} <ArrowRight /></Button></Link>
+                        </>
+                    )}
                 </div>
             </div>
 

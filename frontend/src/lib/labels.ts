@@ -36,6 +36,18 @@ export const REASONS: Record<number, string> = {
     10004: 'Requote',
 };
 
+export const ISSUE_GUIDANCE: Record<number, string> = {
+    [LOT_LIMIT]: 'Seu plano atingiu o limite de contratos simultâneos. Para copiar mais, altere seu plano em Assinaturas.',
+    10019: 'Faltou saldo livre na corretora para abrir esta ordem. Deposite mais margem ou reduza o tamanho do plano em Assinaturas.',
+    10018: 'Horário fora do pregão na sua corretora. Nenhuma ação necessária.',
+    10017: 'Verifique na sua corretora se a negociação deste ativo está liberada para a sua conta.',
+    10027: 'No MetaTrader 5 do seu computador, clique no botão "Negociação Algorítmica" no topo para ligá-lo.',
+    10031: 'Sem internet ou conexão com a corretora. Considere ativar a hospedagem na nuvem para não depender do computador.',
+    10014: 'O tamanho calculado ficou abaixo ou fora do lote mínimo do ativo. Verifique o tamanho do plano em Assinaturas.',
+    10040: 'Sua conta atingiu o máximo de posições abertas permitido pela corretora.',
+    10006: 'A corretora recusou a ordem naquele instante (liquidez ou regra da conta).',
+};
+
 export const ACTIONS: Record<string, string> = {
     OPEN: 'Abertura',
     ADD: 'Aumento',
@@ -46,14 +58,14 @@ export const ACTIONS: Record<string, string> = {
 };
 
 export const SIZING_LABELS = {
-    factor: 'Fator fixo sobre o lote do Master',
+    factor: 'Fator fixo sobre o lote do trader',
     balance: 'Proporcional ao saldo',
     equity: 'Proporcional ao patrimônio',
 } as const;
 
 export const SLTP_LABELS = {
     distance: 'Mesma distância da entrada',
-    price: 'Mesmo preço do Master',
+    price: 'Mesmo preço do trader',
 } as const;
 
 export const PERIODS = [

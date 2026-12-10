@@ -58,11 +58,14 @@ export default function ClientSettingsForm({ license, onSaved }: ClientSettingsF
 
     return (
         <Card
-            title="Ajustes da cópia"
-            description={`Dentro dos limites do portfólio: fator de ${limits.factor_min.toLocaleString('pt-BR')} a ${limits.factor_max.toLocaleString('pt-BR')}. O limite de ${license.max_lots.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} lotes da licença vale para cada estratégia: a soma das cópias abertas de uma estratégia não passa dele.`}
+            title="Ajustes avançados da cópia"
+            description={`Dentro dos limites do portfólio: fator de ${limits.factor_min.toLocaleString('pt-BR')} a ${limits.factor_max.toLocaleString('pt-BR')}. O limite de ${license.max_lots.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} lotes da cópia vale para cada estratégia: a soma das cópias abertas de uma estratégia não passa dele.`}
             icon={<SlidersHorizontal />}
         >
             <form onSubmit={handleSubmit(save)} className="space-y-5" noValidate>
+                <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs text-muted-foreground">
+                    <strong className="text-foreground">Configuração recomendada já está ativa.</strong> Você não precisa alterar nada aqui para a cópia funcionar — use esta aba apenas se quiser personalizar o tamanho ou sob orientação do suporte.
+                </div>
                 <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
                     <Field label="Tamanho das posições" htmlFor="sizing">
                         <Select {...register('sizing_mode')} id="sizing">
@@ -73,7 +76,7 @@ export default function ClientSettingsForm({ license, onSaved }: ClientSettingsF
                         label="Fator"
                         htmlFor="factor"
                         error={errors.lots_factor?.message}
-                        hint={sizing === 'factor' ? 'Lote do Master × fator. Ex.: 0,5 copia metade.' : 'Multiplica a proporção do seu capital.'}
+                        hint={sizing === 'factor' ? 'Lote do trader × fator. Ex.: 0,5 copia metade.' : 'Multiplica a proporção do seu capital.'}
                     >
                         <Input
                             {...register('lots_factor', {
@@ -96,7 +99,7 @@ export default function ClientSettingsForm({ license, onSaved }: ClientSettingsF
                             label="Capital de referência"
                             htmlFor="capital"
                             error={errors.reference_capital?.message}
-                            hint="Capital, na moeda da conta, que copia o lote do Master por inteiro. Ex.: 10000 com saldo de 5000 copia metade."
+                            hint="Capital, na moeda da conta, que copia o lote do trader por inteiro. Ex.: 10000 com saldo de 5000 copia metade."
                         >
                             <Input
                                 {...register('reference_capital', { validate: v => parseFloat(v) > 0 || 'Deve ser maior que zero' })}
@@ -108,7 +111,7 @@ export default function ClientSettingsForm({ license, onSaved }: ClientSettingsF
                             />
                         </Field>
                     )}
-                    <Field label="SL/TP" htmlFor="sltp" hint="Se a sua corretora cota diferente da do Master, use a distância da entrada.">
+                    <Field label="SL/TP" htmlFor="sltp" hint="Se a sua corretora cota diferente da do trader, use a distância da entrada.">
                         <Select {...register('sltp_mode')} id="sltp">
                             {limits.sltp_modes.map(m => <option key={m} value={m}>{SLTP_LABELS[m]}</option>)}
                         </Select>

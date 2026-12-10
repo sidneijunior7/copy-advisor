@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ListOrdered } from 'lucide-react';
 import api, { type ClientIssue, type CopyRow } from '../../api';
 import Card from '../Card';
@@ -7,7 +8,7 @@ import PeriodSelect from '../PeriodSelect';
 import { Badge } from '../ui/Badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/Table';
 import { formatPrice } from '../../lib/clientLicense';
-import { ACTIONS, LOT_LIMIT, REASONS } from '../../lib/labels';
+import { ACTIONS, ISSUE_GUIDANCE, LOT_LIMIT, REASONS } from '../../lib/labels';
 import { cn, formatDateTime } from '../../lib/utils';
 
 const STATUS = {
@@ -42,10 +43,10 @@ export function CopiesTable({ licenseId }: { licenseId: number }) {
 
     return (
         <Card
-            title="Cópias"
+            title="Operações copiadas"
             description={rows && closed.length > 0
-                ? `${closed.length} fechadas no período, ${positive} com resultado positivo. O resultado é a diferença de preço entre saída e entrada, no sentido da operação.`
-                : 'O resultado é a diferença de preço entre saída e entrada, no sentido da operação.'}
+                ? `${closed.length} fechadas no período (${positive} positivas). Mostra a diferença de preço em pontos entre entrada e saída; para ver o lucro em dinheiro, acesse a aba Resultados.`
+                : 'Mostra a diferença de preço em pontos entre entrada e saída. Para ver o lucro em dinheiro, acesse a aba Resultados.'}
             icon={<ListOrdered />}
             action={
                 <PeriodSelect value={days} onChange={changeDays} periods={COPY_PERIODS} />
@@ -65,7 +66,7 @@ export function CopiesTable({ licenseId }: { licenseId: number }) {
                             <TableHead className="text-right">Volume</TableHead>
                             <TableHead className="text-right">Entrada</TableHead>
                             <TableHead className="text-right">Saída</TableHead>
-                            <TableHead className="text-right">Resultado</TableHead>
+                            <TableHead className="text-right">Resultado (pts)</TableHead>
                             <TableHead>Situação</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -114,11 +115,11 @@ export function ClientIssues({ licenseId }: { licenseId: number }) {
     }, [licenseId]);
 
     return (
-        <Card title="Problemas" description="Últimos 30 dias: ordens recusadas pela corretora, falta de margem e o que o limite de lotes deixou de fora." flush>
+        <Card title="Avisos das operações" description="Últimos 30 dias: ordens recusadas pela corretora, falta de margem e o que o limite de contratos deixou de fora." flush>
             {rows === null ? (
                 <p className="px-5 pb-5 text-sm text-muted-foreground">Carregando...</p>
             ) : rows.length === 0 ? (
-                <EmptyState icon={<ListOrdered />} title="Nenhum problema no período" />
+                <EmptyState icon={<ListOrdered />} title="Nenhum aviso no período" description="Todas as operações enviadas para sua conta foram processadas normalmente." />
             ) : (
                 <Table stack>
                     <TableHeader>
@@ -126,25 +127,37 @@ export function ClientIssues({ licenseId }: { licenseId: number }) {
                             <TableHead>Quando</TableHead>
                             <TableHead>Operação</TableHead>
                             <TableHead className="text-right">Volume</TableHead>
-                            <TableHead>Motivo</TableHead>
+                            <TableHead>Motivo e como resolver</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {rows.map((r, i) => (
-                            <TableRow key={`${r.at}:${r.uid}:${i}`}>
-                                <TableCell label="Quando" className="tabular-nums">{formatDateTime(r.at)}</TableCell>
-                                <TableCell label="Operação">{ACTIONS[r.action] ?? r.action}</TableCell>
-                                <TableCell label="Volume" className="text-right font-mono tabular-nums">
-                                    {r.volume == null || r.action === 'MODIFY' ? '—' : r.volume.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                    {r.retcode === LOT_LIMIT && <span className="ml-1 font-sans text-xs text-muted-foreground">de fora</span>}
-                                </TableCell>
-                                <TableCell label="Motivo">
-                                    <Badge variant={r.retcode === LOT_LIMIT ? 'warning' : 'destructive'} title={`Código ${r.retcode}`}>
-                                        {REASONS[r.retcode] ?? `Recusada (código ${r.retcode})`}
-                                    </Badge>
-                                </TableCell>
-                            </TableRow>
-                        ))}
+                        {rows.map((r, i) => {
+                            const guidance = ISSUE_GUIDANCE[r.retcode];
+                            const canFixInSubs = r.retcode === LOT_LIMIT || r.retcode === 10019;
+                            return (
+                                <TableRow key={`${r.at}:${r.uid}:${i}`}>
+                                    <TableCell label="Quando" className="tabular-nums">{formatDateTime(r.at)}</TableCell>
+                                    <TableCell label="Operação">{ACTIONS[r.action] ?? r.action}</TableCell>
+                                    <TableCell label="Volume" className="text-right font-mono tabular-nums">
+                                        {r.volume == null || r.action === 'MODIFY' ? '—' : r.volume.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                        {r.retcode === LOT_LIMIT && <span className="ml-1 font-sans text-xs text-muted-foreground">de fora</span>}
+                                    </TableCell>
+                                    <TableCell label="Motivo">
+                                        <Badge variant={r.retcode === LOT_LIMIT ? 'warning' : 'destructive'} title={`Código ${r.retcode}`}>
+                                            {REASONS[r.retcode] ?? `Recusada (código ${r.retcode})`}
+                                        </Badge>
+                                        {guidance && (
+                                            <p className="mt-1.5 text-xs text-muted-foreground">{guidance}</p>
+                                        )}
+                                        {canFixInSubs && (
+                                            <Link to="/client/subscriptions" className="mt-1 inline-block text-xs font-medium text-primary hover:underline">
+                                                Ir para Assinaturas →
+                                            </Link>
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                            );
+                        })}
                     </TableBody>
                 </Table>
             )}

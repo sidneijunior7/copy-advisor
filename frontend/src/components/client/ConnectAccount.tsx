@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { MailCheck, Plug } from 'lucide-react';
+import { MailCheck, Plug, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type ClientLicense, type Me } from '../../api';
 import Card from '../Card';
@@ -14,11 +14,28 @@ type AccountForm = { mt5_login: string };
 // A license bought without the account: the step between paying and copying
 export default function ConnectAccount({ license, onDone }: { license: ClientLicense; onDone: () => void }) {
     const [me, setMe] = useState<Me | null>(null);
+    const [checking, setChecking] = useState(false);
     const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<AccountForm>();
 
-    useEffect(() => {
-        api.get<Me>('/me').then(res => setMe(res.data)).catch(e => console.error(e));
+    const fetchMe = useCallback(() => {
+        return api.get<Me>('/me')
+            .then(res => setMe(res.data))
+            .catch(e => console.error(e));
     }, []);
+
+    const checkNow = () => {
+        setChecking(true);
+        void fetchMe().finally(() => setChecking(false));
+    };
+
+    useEffect(() => {
+        void fetchMe();
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') void fetchMe();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => document.removeEventListener('visibilitychange', onVisible);
+    }, [fetchMe]);
 
     const connect = async ({ mt5_login }: AccountForm) => {
         try {
@@ -37,8 +54,13 @@ export default function ConnectAccount({ license, onDone }: { license: ClientLic
         return (
             <Card title="Confirme seu email" icon={<MailCheck />}>
                 <div className="space-y-3 text-sm">
-                    <p>Falta só isso para conectar sua conta MT5: o link está na sua caixa de entrada.</p>
-                    <ResendLinkButton />
+                    <p>Falta só isso para conectar sua conta MT5: o link está na sua caixa de entrada ({me.email}).</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button type="button" size="sm" variant="outline" loading={checking} onClick={checkNow}>
+                            {!checking && <RefreshCw />} Já confirmei meu email
+                        </Button>
+                        <ResendLinkButton />
+                    </div>
                 </div>
             </Card>
         );
@@ -53,16 +75,27 @@ export default function ConnectAccount({ license, onDone }: { license: ClientLic
         >
             <form onSubmit={handleSubmit(connect)} className="flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
                 <Field label="Número da conta" htmlFor="connect-login" error={errors.mt5_login?.message} className="flex-1"
-                    hint="Aparece no topo do MetaTrader 5, no Navegador em Contas, ou no email da corretora.">
+                    hint="Somente números — é o login do MetaTrader 5 enviado pela corretora.">
                     <Input
                         {...register('mt5_login', { required: 'Informe a conta', pattern: { value: /^\d{1,12}$/, message: 'Só números' } })}
                         id="connect-login"
                         inputMode="numeric"
+                        placeholder="Ex.: 12345678"
                         className="font-mono"
                     />
                 </Field>
                 <Button className="sm:mt-6" loading={isSubmitting}>Conectar</Button>
             </form>
+            <details className="mt-4 text-xs text-muted-foreground">
+                <summary className="cursor-pointer font-medium hover:text-foreground">
+                    Onde encontro o número da minha conta MT5?
+                </summary>
+                <ul className="mt-2 list-disc space-y-1 pl-4">
+                    <li>No email da corretora com o assunto de ativação do MetaTrader 5.</li>
+                    <li>No topo da janela do MetaTrader 5 no seu computador.</li>
+                    <li>No painel <strong>Navegador › Contas</strong> dentro do próprio MetaTrader 5.</li>
+                </ul>
+            </details>
         </Card>
     );
 }

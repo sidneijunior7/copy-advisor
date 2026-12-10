@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, Cloud, Download, KeyRound, Loader2, Monitor, PartyPopper } from 'lucide-react';
 import { toast } from 'sonner';
-import api, { type ClientLicense, type EaReleases, type MyLicenses } from '../../api';
+import api, { type BrokerChoice, type ClientLicense, type EaReleases, type MyLicenses } from '../../api';
 import CopyField from '../CopyField';
 import OneTimeKey from '../OneTimeKey';
 import { Badge } from '../ui/Badge';
@@ -152,6 +152,7 @@ export default function ActivationWizard({ license, data, onChanged, onDone }: {
     const [mode, setMode] = useState<Mode | null>(
         license.hosting ? 'cloud' : license.has_key ? 'computer' : (license.wants_hosting && cloud) ? 'cloud' : null,
     );
+    const [broker, setBroker] = useState<BrokerChoice | null>(null);
     const [busy, setBusy] = useState(false);
     const price = data.hosting_price;
     const hosted = license.hosting;
@@ -189,7 +190,7 @@ export default function ActivationWizard({ license, data, onChanged, onDone }: {
 
             {current === 0 && (
                 <div className="space-y-4">
-                    <BrokerQuestion markets={license.listing_markets ?? []} />
+                    <BrokerQuestion markets={license.listing_markets ?? []} onBrokerChange={setBroker} />
                     <ConnectAccount license={license} onDone={onChanged} />
                 </div>
             )}
@@ -237,7 +238,7 @@ export default function ActivationWizard({ license, data, onChanged, onDone }: {
                         <p className="text-sm text-muted-foreground">
                             Informe o acesso da conta <strong className="text-foreground">{license.mt5_login}</strong>, o mesmo que você usa para entrar no MetaTrader.
                         </p>
-                        <HostingForm license={license} servers={data.servers} price={price} onCancel={() => setMode(null)} cancelLabel="Voltar" onSaved={onChanged} />
+                        <HostingForm license={license} servers={data.servers} price={price} preferredBroker={broker} onCancel={() => setMode(null)} cancelLabel="Voltar" onSaved={onChanged} />
                     </div>
                 )
             )}
@@ -256,8 +257,8 @@ export default function ActivationWizard({ license, data, onChanged, onDone }: {
                     <div className="flex flex-col items-center gap-3 rounded-lg border border-success/30 bg-success/5 p-4 sm:flex-row">
                         <PartyPopper className="size-8 shrink-0 text-success" />
                         <p className="text-sm">
-                            Na próxima operação do trader, a cópia aparece na aba <strong>Cópias</strong> e o resultado no seu painel.
-                            Se quiser parar, é só desligar a chave no topo da página.
+                            Na próxima operação do trader, a cópia aparece na aba <strong>Operações</strong> e o resultado no seu painel.
+                            Se quiser pausar novas entradas, use o botão <strong>Pausar cópia</strong> no topo da página.
                         </p>
                     </div>
                     <Button className="w-full sm:w-auto" onClick={onDone}>Ver minha cópia</Button>

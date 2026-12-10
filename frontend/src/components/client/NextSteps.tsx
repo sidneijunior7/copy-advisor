@@ -27,8 +27,8 @@ export default function NextSteps({ licenses }: { licenses: ClientLicense[] }) {
                                     {l.portfolio.name ?? `Portfólio #${l.portfolio.id}`}{l.mt5_login != null && ` · conta ${l.mt5_login}`} · {step!.detail}
                                 </span>
                             </span>
-                            <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary">
-                                <span className="hidden sm:inline">{step!.action}</span> <ArrowRight className="size-4" />
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary sm:text-sm">
+                                <span>{step!.action}</span> <ArrowRight className="size-4" />
                             </span>
                         </Link>
                     </li>

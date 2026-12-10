@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronRight, KeyRound, Monitor, Server, Store, Ticket, TrendingUp, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, KeyRound, Loader2, Monitor, Server, Store, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type ClientLicense, type MyLicenses as MyLicensesData } from '../../api';
 import CopyToggle from '../../components/client/CopyToggle';
@@ -13,9 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Field';
 import { copyState, needsSetup, validityLabel } from '../../lib/clientLicense';
 import { apiError } from '../../lib/utils';
-import { billingLink } from '../../lib/billingLinks';
 import { trackPurchase } from '../../lib/metaPixel';
-import SlideRow from '../../components/SlideRow';
 
 const POLL_MS = 15_000; // A hosted terminal changes state on its own
 
@@ -29,15 +27,20 @@ export default function MyLicenses() {
     const [params, setParams] = useSearchParams();
     const navigate = useNavigate();
     const [arrived] = useState(() => params.get('pagamento') === 'ok'); // Just paid: on to the new license's activation
+    const [waitingPayment, setWaitingPayment] = useState(arrived);
 
     // Back from Stripe's Checkout: the webhook frees the license within seconds, sooner than the next poll
     useEffect(() => {
         if (params.get('pagamento') !== 'ok') return;
         toast.success('Pagamento recebido!', { description: 'Agora falta ativar a cópia: leva 2 minutos.' });
         trackPurchase();
-        const timers = [3_000, 8_000].map(ms => window.setTimeout(() => setReload(n => n + 1), ms));
+        const timers = [2_000, 5_000, 9_000, 14_000].map(ms => window.setTimeout(() => setReload(n => n + 1), ms));
+        const stopWaiting = window.setTimeout(() => setWaitingPayment(false), 15_000);
         setParams({}, { replace: true });
-        return () => timers.forEach(t => window.clearTimeout(t));
+        return () => {
+            timers.forEach(t => window.clearTimeout(t));
+            window.clearTimeout(stopWaiting);
+        };
         // Once, on arrival: clearing the address must not cancel the reloads
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -60,13 +63,13 @@ export default function MyLicenses() {
         try {
             const res = await api.post<ClientLicense>('/me/licenses/claim', { code: code.trim() });
             reset();
-            toast.success(`Licença de ${res.data.portfolio.name ?? 'portfólio'} adicionada`, {
+            toast.success(`Cópia de ${res.data.portfolio.name ?? 'portfólio'} adicionada`, {
                 description: `Conta MT5 ${res.data.mt5_login}`,
             });
             setReload(n => n + 1);
         } catch (e) {
             console.error(e);
-            toast.error(apiError(e, 'Não foi possível adicionar a licença.'));
+            toast.error(apiError(e, 'Não foi possível adicionar a cópia.'));
         }
     };
 
@@ -76,7 +79,7 @@ export default function MyLicenses() {
         <div className="space-y-6">
             <PageHeader
                 title="Minhas cópias"
-                description="Os traders que você copia, a conta de cada um e se a cópia está funcionando agora."
+                description="Os portfólios que você copia, a conta de cada um e o controle para pausar ou retomar."
                 icon={<KeyRound />}
             />
 
@@ -108,48 +111,52 @@ export default function MyLicenses() {
                 </div>
             </details>
 
-            {data === null ? (
+            {waitingPayment && licenses.length === 0 ? (
+                <div className="panel space-y-4 p-8 text-center">
+                    <Loader2 className="mx-auto size-8 animate-spin text-primary" />
+                    <div className="space-y-1">
+                        <h2 className="text-lg font-semibold">Confirmando seu pagamento...</h2>
+                        <p className="mx-auto max-w-md text-sm text-muted-foreground">
+                            Recebemos seu pagamento! Estamos liberando sua cópia — em instantes você será levado para ativar sua conta.
+                        </p>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setReload(n => n + 1)}>Atualizar agora</Button>
+                </div>
+            ) : data === null ? (
                 <p className="text-sm text-muted-foreground">
-                    {failed ? 'Não foi possível carregar as licenças. Tentando de novo...' : 'Carregando...'}
+                    {failed ? 'Não foi possível carregar suas cópias. Tentando de novo...' : 'Carregando...'}
                 </p>
             ) : licenses.length === 0 ? (
                 <div className="panel">
                     <EmptyState
                         icon={<KeyRound />}
                         title="Você ainda não copia ninguém"
-                        description="Escolha um portfólio em Portfólios: depois de assinar, a cópia aparece aqui para você ativar."
-                        action={<Link to="/marketplace"><Button><Store /> Ver traders</Button></Link>}
+                        description="Escolha um portfólio em Explorar: depois de assinar, a cópia aparece aqui para você ativar."
+                        action={<Link to="/marketplace"><Button><Store /> Explorar portfólios</Button></Link>}
                     />
                 </div>
             ) : (
-                <SlideRow wide className="md:grid-cols-1 md:gap-4 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     {licenses.map(l => {
                         const state = copyState(l);
+                        const setup = needsSetup(l);
                         return (
-                            <Link
+                            <div
                                 key={l.id}
-                                to={`/client/licenses/${l.id}`}
-                                className="panel group block p-5 transition-colors hover:border-primary/40"
+                                className="panel flex flex-col p-5 transition-colors hover:border-primary/40"
                             >
                                 <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p className="truncate text-lg font-semibold">{l.portfolio.name ?? `Portfólio #${l.portfolio.id}`}</p>
+                                    <Link to={`/client/licenses/${l.id}`} className="min-w-0 flex-1 group">
+                                        <p className="truncate text-lg font-semibold group-hover:text-primary">
+                                            {l.portfolio.name ?? `Portfólio #${l.portfolio.id}`}
+                                        </p>
                                         {l.manager && <p className="text-xs text-muted-foreground">por {l.manager}</p>}
-                                    </div>
-                                    <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                                        <CopyToggle
-                                            licenseId={l.id}
-                                            isPaused={Boolean(l.is_paused)}
-                                            disabled={!l.valid}
-                                            traderName={l.portfolio.name ?? undefined}
-                                            onChanged={() => setReload(n => n + 1)}
-                                            size="sm"
-                                            showLabel={false}
-                                        />
-                                        <Badge variant={state.variant}>{state.label}</Badge>
-                                    </div>
+                                    </Link>
+                                    <Badge variant={state.variant}>{state.label}</Badge>
                                 </div>
+
                                 {state.detail && <p className="mt-2 text-xs text-muted-foreground">{state.detail}</p>}
+
                                 <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
                                     <div>
                                         <dt className="text-xs text-muted-foreground">Conta MT5</dt>
@@ -164,31 +171,34 @@ export default function MyLicenses() {
                                         <dd>{validityLabel(l)}</dd>
                                     </div>
                                 </dl>
-                                {l.billing?.renewing && !l.billing.cancel_at_period_end && (
-                                    // Where to grow the plan or stop paying, without hunting for it
-                                    <div className="mt-4 flex flex-wrap gap-2">
-                                        {(l.billing.plans.some(p => p.per_contract) || l.billing.plans.length > 1) && (
-                                            <Button size="sm" onClick={e => { e.preventDefault(); navigate(billingLink(l.billing!.subscription_id, 'upgrade')); }}>
-                                                <TrendingUp /> Aumentar o plano
-                                            </Button>
+
+                                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+                                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                        {l.hosting ? <><Server className="size-3.5" /> Na nuvem</> : <><Monitor className="size-3.5" /> No computador</>}
+                                    </span>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {!setup && l.valid && (
+                                            <CopyToggle
+                                                variant="button"
+                                                size="sm"
+                                                licenseId={l.id}
+                                                isPaused={Boolean(l.is_paused)}
+                                                disabled={!l.valid}
+                                                traderName={l.portfolio.name ?? undefined}
+                                                onChanged={() => setReload(n => n + 1)}
+                                            />
                                         )}
-                                        <Button size="sm" variant="warning" onClick={e => { e.preventDefault(); navigate(billingLink(l.billing!.subscription_id, 'cancel')); }}>
-                                            <X /> Cancelar assinatura
-                                        </Button>
+                                        <Link to={`/client/licenses/${l.id}`}>
+                                            <Button size="sm" variant={setup ? 'default' : 'outline'}>
+                                                {setup ? 'Ativar agora' : 'Detalhes'} <ChevronRight className="size-3.5" />
+                                            </Button>
+                                        </Link>
                                     </div>
-                                )}
-                                <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-                                    <span className="inline-flex items-center gap-1.5">
-                                        {l.hosting ? <><Server className="size-3.5" /> Hospedada com a gente</> : <><Monitor className="size-3.5" /> EA no seu computador</>}
-                                    </span>
-                                    <span className="inline-flex items-center gap-0.5 font-medium text-primary">
-                                        {needsSetup(l) ? 'Ativar agora' : 'Abrir'} <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-                                    </span>
                                 </div>
-                            </Link>
+                            </div>
                         );
                     })}
-                </SlideRow>
+                </div>
             )}
         </div>
     );

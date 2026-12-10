@@ -15,12 +15,8 @@ export type BillingFocus = 'upgrade' | 'cancel';
 const units = (n: number) => `${n.toLocaleString('pt-BR')}× o portfólio`;
 const lotsText = (lots: number) => `${lots.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${lots === 1 ? 'contrato' : 'contratos'}`;
 
-// A license paid in Stripe, managed from here. What the client pays for comes first, then the two things it comes
-// here to do, always in sight: a bigger plan (green) and cancelling (yellow). The card and the invoices are on
-// Stripe's own page. focus opens one of them at once, from a link elsewhere in the Mirror
-export default function BillingCard({ billing, onChanged, title = 'Assinatura', description, action, focus, id }: {
-    billing: Billing; onChanged: () => void; title?: string; description?: string; action?: ReactNode;
-    focus?: BillingFocus | null; id?: string;
+export function BillingBody({ billing, onChanged, focus, id }: {
+    billing: Billing; onChanged: () => void; focus?: BillingFocus | null; id?: string;
 }) {
     const [panel, setPanel] = useState<BillingFocus | null>(focus ?? null);
     const [busy, setBusy] = useState(false);
@@ -74,13 +70,12 @@ export default function BillingCard({ billing, onChanged, title = 'Assinatura', 
     const price = billing.plan ? formatMoney(billing.plan.price * (onPer ? billing.quantity : 1), billing.plan.currency) : null;
 
     return (
-        <Card title={title} description={description} action={action} icon={<CreditCard />}>
-            <div id={id} className="scroll-mt-24 space-y-4 text-sm" ref={panelRef}>
+        <div id={id} className="scroll-mt-24 space-y-4 text-sm" ref={panelRef}>
                 {/* What is paid for now */}
                 <div className="rounded-lg border border-border bg-secondary/30 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
-                            <p className="text-xs text-muted-foreground">Seu plano</p>
+                            <p className="text-xs text-muted-foreground">Plano do portfólio</p>
                             <p className="text-lg font-bold">{onPer ? units(billing.quantity) : billing.plan?.name ?? 'Plano'}</p>
                             {billing.lots != null && <p className="text-xs text-muted-foreground">Até {lotsText(billing.lots)} por estratégia</p>}
                         </div>
@@ -101,29 +96,30 @@ export default function BillingCard({ billing, onChanged, title = 'Assinatura', 
                     )}
                 </div>
 
-                {/* The two things the client comes here to do */}
+                {/* Primary billing actions */}
                 <div className="flex flex-wrap items-center gap-2">
                     {canChange && (
-                        <Button variant={panel === 'upgrade' ? 'outline' : 'default'} disabled={pastDue}
+                        <Button size="sm" variant={panel === 'upgrade' ? 'outline' : 'default'} disabled={pastDue}
                             onClick={() => setPanel(panel === 'upgrade' ? null : 'upgrade')}>
-                            <TrendingUp /> Aumentar o plano
+                            <TrendingUp /> {onPer ? 'Alterar tamanho' : 'Alterar plano'}
                         </Button>
                     )}
                     {billing.renewing && billing.cancel_at_period_end && (
-                        <Button loading={busy}
+                        <Button size="sm" loading={busy}
                             onClick={() => call('renewal', { renew: true }, 'A assinatura volta a renovar', 'Não foi possível retomar a assinatura.')}>
                             {!busy && <RotateCcw />} Retomar a assinatura
                         </Button>
                     )}
+                    <Button size="sm" variant="outline" onClick={() => openSubscriptionPortal(billing.subscription_id)}><CreditCard /> Cartão e faturas</Button>
                     {active && (
-                        <Button variant="warning" onClick={() => setPanel(panel === 'cancel' ? null : 'cancel')}>
-                            <X /> Cancelar assinatura
+                        <Button size="sm" variant="ghost" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            onClick={() => setPanel(panel === 'cancel' ? null : 'cancel')}>
+                            <X /> Cancelar plano
                         </Button>
                     )}
-                    <Button variant="outline" onClick={() => openSubscriptionPortal(billing.subscription_id)}><CreditCard /> Cartão e faturas</Button>
                 </div>
                 {pastDue && canChange && (
-                    <p className="text-xs text-muted-foreground">Para aumentar o plano, atualize antes o cartão em "Cartão e faturas".</p>
+                    <p className="text-xs text-muted-foreground">Para alterar o plano, atualize antes o cartão em "Cartão e faturas".</p>
                 )}
 
                 {panel === 'upgrade' && canChange && perPlan && (
@@ -200,7 +196,16 @@ export default function BillingCard({ billing, onChanged, title = 'Assinatura', 
                         </div>
                     </div>
                 )}
-            </div>
+        </div>
+    );
+}
+
+export default function BillingCard({ title = 'Assinatura', description, action, ...body }: Parameters<typeof BillingBody>[0] & {
+    title?: string; description?: string; action?: ReactNode;
+}) {
+    return (
+        <Card title={title} description={description} action={action} icon={<CreditCard />}>
+            <BillingBody {...body} />
         </Card>
     );
 }

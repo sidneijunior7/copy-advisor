@@ -1,39 +1,37 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronRight, CreditCard, Store } from 'lucide-react';
+import { ChevronRight, Cloud, CreditCard, Monitor, Server, Store, User } from 'lucide-react';
 import api, { type ClientLicense, type MyLicenses } from '../../api';
-import BillingCard from '../../components/client/BillingCard';
-import HostingBillingCard from '../../components/client/HostingBilling';
-import { HostingOfferList } from '../../components/client/HostingOffer';
+import Card from '../../components/Card';
+import { BillingBody } from '../../components/client/BillingCard';
+import { HostingBillingBody } from '../../components/client/HostingBilling';
 import MySubscriptions, { EmailReminder } from '../../components/client/MySubscriptions';
-import ContactCard from '../../components/client/ContactCard';
-import PrivacyCard from '../../components/client/PrivacyCard';
 import EmptyState from '../../components/EmptyState';
 import PageHeader from '../../components/PageHeader';
 import { Button } from '../../components/ui/Button';
-import { hostingCandidates } from '../../lib/clientLicense';
+import { needsSetup } from '../../lib/clientLicense';
+import { formatMoney, hostingPriceLabel } from '../../lib/money';
 import { openBillingPortal } from '../../lib/stripe';
 import { billingFocusFrom } from '../../lib/billingLinks';
-import SlideRow from '../../components/SlideRow';
+import { cn } from '../../lib/utils';
 
 const licenseName = (l: ClientLicense) => l.portfolio.name ?? `Portfólio #${l.portfolio.id}`;
 
-const licenseLink = (l: ClientLicense, label = 'Licença') => (
+const licenseLink = (l: ClientLicense, label = 'Ver cópia') => (
     <Link to={`/client/licenses/${l.id}`} className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline">
         {label} <ChevronRight className="size-3.5" />
     </Link>
 );
 
-// Every license paid in Stripe in one place: the plan, upgrading or downgrading it, cancelling or resuming the
-// renewal; then the hosting of each account, a subscription of its own, and the accounts that could have it.
-// Below, the marketplace requests still waiting on a payment or on the manager
+// Unified financial center: portfolio subscription + cloud hosting grouped per account/portfolio
 export default function MySubscriptionsPage() {
     const [data, setData] = useState<MyLicenses | null>(null);
     const [failed, setFailed] = useState(false);
-    const [reload, setReload] = useState(0); // Bumped to load again now, after a change
+    const [reload, setReload] = useState(0);
     const refresh = () => setReload(n => n + 1);
     const [params] = useSearchParams();
-    const [target] = useState(() => billingFocusFrom(params)); // Came from "Aumentar o plano" or "Cancelar" elsewhere
+    const [target] = useState(() => billingFocusFrom(params));
+    const focusedSubId = Number(params.get('assinatura')) || target?.subscription || null;
 
     useEffect(() => {
         api.get<MyLicenses>('/me/licenses')
@@ -42,17 +40,40 @@ export default function MySubscriptionsPage() {
     }, [reload]);
 
     const licenses = data?.licenses ?? [];
-    const paid = licenses.filter(l => l.billing);
-    const hosted = licenses.filter(l => l.hosting && !l.hosting.billing.exempt);
+    const billingLicenses = licenses.filter(l => l.billing || (l.hosting && !l.hosting.billing.exempt));
+    const hasPortal = billingLicenses.some(l => l.billing || l.hosting?.billing.status);
+
+    // Count active renewing subscriptions and sum monthly equivalents per currency (never mixing currencies)
+    let activeCount = 0;
+    const totalsByCurrency: Record<string, number> = {};
+    for (const l of billingLicenses) {
+        if (l.billing?.renewing && !l.billing.cancel_at_period_end) {
+            activeCount += 1;
+            if (l.billing.plan) {
+                const amount = l.billing.plan.price * (l.billing.plan.per_contract ? l.billing.quantity : 1);
+                const monthly = l.billing.plan.days > 0 ? amount * (30 / l.billing.plan.days) : amount;
+                totalsByCurrency[l.billing.plan.currency] = (totalsByCurrency[l.billing.plan.currency] ?? 0) + monthly;
+            }
+        }
+        if (l.hosting && !l.hosting.billing.exempt && l.hosting.billing.renewing && !l.hosting.billing.cancel_at_period_end) {
+            activeCount += 1;
+            if (data?.hosting_price) {
+                const hp = data.hosting_price;
+                const monthly = hp.days > 0 ? hp.price * (30 / hp.days) : hp.price;
+                totalsByCurrency[hp.currency] = (totalsByCurrency[hp.currency] ?? 0) + monthly;
+            }
+        }
+    }
+    const formattedTotals = Object.entries(totalsByCurrency).map(([cur, val]) => formatMoney(val, cur));
 
     return (
         <div className="space-y-6">
             <PageHeader
-                title="Minhas assinaturas"
-                description="O que você assina: o portfólio de cada trader e a hospedagem de cada conta. Aqui você aumenta o plano, cancela ou retoma quando quiser."
+                title="Assinaturas"
+                description="Gerencie seus planos de portfólio e hospedagem, altere o tamanho da cópia, acesse faturas ou cancele quando quiser."
                 icon={<CreditCard />}
             >
-                {(paid.length > 0 || hosted.some(l => l.hosting!.billing.status)) && (
+                {hasPortal && (
                     <Button variant="outline" onClick={openBillingPortal}><CreditCard /> Cartão e faturas</Button>
                 )}
             </PageHeader>
@@ -63,49 +84,95 @@ export default function MySubscriptionsPage() {
                 <p className="text-sm text-muted-foreground">
                     {failed ? 'Não foi possível carregar as assinaturas.' : 'Carregando...'}
                 </p>
-            ) : paid.length === 0 && hosted.length === 0 ? (
+            ) : billingLicenses.length === 0 ? (
                 <div className="panel">
                     <EmptyState
                         icon={<Store />}
                         title="Nenhuma assinatura paga online"
-                        description="Quando você assinar um portfólio com cartão, a assinatura aparece aqui."
+                        description="Quando você assinar um portfólio com cartão, gerencie seus planos e cobranças por aqui."
+                        action={<Link to="/marketplace"><Button><Store /> Explorar portfólios</Button></Link>}
                     />
                 </div>
             ) : (
-                <SlideRow wide className="md:grid-cols-1 md:gap-4 lg:grid-cols-2">
-                    {paid.map(l => (
-                        <BillingCard
-                            key={l.id}
-                            id={`assinatura-${l.billing!.subscription_id}`}
-                            focus={target?.subscription === l.billing!.subscription_id ? target.focus : null}
-                            billing={l.billing!}
-                            onChanged={refresh}
-                            title={licenseName(l)}
-                            description={[l.manager && `por ${l.manager}`, l.mt5_login != null && `conta ${l.mt5_login}`].filter(Boolean).join(' · ') || undefined}
-                            action={licenseLink(l)}
-                        />
-                    ))}
-                    {hosted.map(l => (
-                        <HostingBillingCard
-                            key={`hosting-${l.id}`}
-                            licenseId={l.id}
-                            billing={l.hosting!.billing}
-                            price={data.hosting_price}
-                            onChanged={refresh}
-                            title={`Hospedagem · conta ${l.mt5_login ?? '—'}`}
-                            description={`${licenseName(l)} · ${l.hosting!.server}`}
-                            action={licenseLink(l)}
-                        />
-                    ))}
-                </SlideRow>
+                <>
+                    <div className="panel flex flex-wrap items-center justify-between gap-4 p-4 text-sm">
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                            <div>
+                                <p className="text-xs text-muted-foreground">Assinaturas ativas</p>
+                                <p className="text-base font-bold">{activeCount}</p>
+                            </div>
+                            <div>
+                                <p className="text-xs text-muted-foreground">Estimativa mensal</p>
+                                <p className="text-base font-bold">
+                                    {formattedTotals.length > 0 ? `${formattedTotals.join(' + ')} / mês` : 'Nenhuma renovação ativa'}
+                                </p>
+                            </div>
+                        </div>
+                        <Link to="/client/account" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+                            <User className="size-3.5" /> Dados da conta e privacidade <ChevronRight className="size-3.5" />
+                        </Link>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                        {billingLicenses.map(l => {
+                            const hasPortfolioBilling = Boolean(l.billing);
+                            const hasPaidHosting = Boolean(l.hosting && !l.hosting.billing.exempt);
+                            const canOfferHosting = !l.hosting && data.hosting_available && data.hosting_room && data.hosting_price && l.valid && l.mt5_login != null && !needsSetup(l);
+
+                            return (
+                                <Card
+                                    key={l.id}
+                                    title={licenseName(l)}
+                                    description={[l.manager && `por ${l.manager}`, l.mt5_login != null && `conta MT5 ${l.mt5_login}`].filter(Boolean).join(' · ') || undefined}
+                                    action={licenseLink(l)}
+                                    icon={<CreditCard />}
+                                >
+                                    <div>
+                                        {l.billing && (
+                                            <BillingBody
+                                                id={`assinatura-${l.billing.subscription_id}`}
+                                                focus={focusedSubId === l.billing.subscription_id ? (target?.focus ?? null) : null}
+                                                billing={l.billing}
+                                                onChanged={refresh}
+                                            />
+                                        )}
+
+                                        {hasPaidHosting && l.hosting && (
+                                            <div className={cn(hasPortfolioBilling && 'mt-5 border-t border-border pt-5')}>
+                                                <HostingBillingBody
+                                                    licenseId={l.id}
+                                                    billing={l.hosting.billing}
+                                                    price={data.hosting_price}
+                                                    onChanged={refresh}
+                                                />
+                                            </div>
+                                        )}
+
+                                        {l.hosting?.billing.exempt && (
+                                            <p className={cn('flex items-center gap-2 text-xs text-muted-foreground', hasPortfolioBilling && 'mt-5 border-t border-border pt-4')}>
+                                                <Server className="size-4 text-success" /> Hospedagem na nuvem incluída, sem cobrança adicional.
+                                            </p>
+                                        )}
+
+                                        {canOfferHosting && data.hosting_price && (
+                                            <div className={cn('flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground', hasPortfolioBilling && 'mt-5 border-t border-border pt-4')}>
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <Monitor className="size-3.5" /> Rodando no seu computador
+                                                </span>
+                                                <Link to={`/client/licenses/${l.id}?hospedar=1`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                                                    <Cloud className="size-3.5" /> Deixar automático na nuvem ({hostingPriceLabel(data.hosting_price)})
+                                                </Link>
+                                            </div>
+                                        )}
+                                    </div>
+                                </Card>
+                            );
+                        })}
+                    </div>
+                </>
             )}
 
-            {data?.hosting_price && <HostingOfferList price={data.hosting_price} licenses={hostingCandidates(data)} />}
-
             <MySubscriptions />
-
-            <ContactCard />
-            <PrivacyCard />
         </div>
     );
 }

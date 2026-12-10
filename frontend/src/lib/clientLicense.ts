@@ -8,10 +8,10 @@ export type CopyState = { label: string; variant: BadgeProps['variant']; detail:
 // One answer to "is my account copying?", from the license, the terminal we host and the hub
 export const copyState = (l: ClientLicense): CopyState => {
     if (!l.is_active) {
-        return { label: 'Revogada', variant: 'muted', detail: 'Não abre posições novas; as abertas seguem o Master até fechar.' };
+        return { label: 'Revogada', variant: 'muted', detail: 'Não abre posições novas; as abertas seguem o trader até fechar.' };
     }
     if (l.is_paused) {
-        return { label: 'Pausado', variant: 'warning', detail: 'Cópia pausada por você. Não abre posições novas; as abertas seguem o Master até fechar.' };
+        return { label: 'Pausado', variant: 'warning', detail: 'Cópia pausada por você. Não abre posições novas; as abertas seguem o trader até fechar.' };
     }
     if (l.mt5_login == null) {
         return {
@@ -23,7 +23,7 @@ export const copyState = (l: ClientLicense): CopyState => {
         };
     }
     if (!l.valid) {
-        return { label: 'Vencida', variant: 'warning', detail: 'Renove para voltar a copiar. As posições abertas seguem o Master até fechar.' };
+        return { label: 'Vencida', variant: 'warning', detail: 'Renove para voltar a copiar. As posições abertas seguem o trader até fechar.' };
     }
     if (needsSetup(l)) {
         return { label: 'Falta ativar', variant: 'warning', detail: 'Escolha como copiar: na nossa nuvem ou no seu computador.' };
@@ -38,7 +38,7 @@ export const copyState = (l: ClientLicense): CopyState => {
     return {
         label: 'Desconectado',
         variant: 'warning',
-        detail: 'Nenhum EA conectado com esta licença. Abra o MetaTrader com o EA, ou hospede a conta com a gente.',
+        detail: 'Nenhum robô (EA) conectado no seu computador. Abra o MetaTrader 5, ou ative a hospedagem na nuvem.',
     };
 };
 
@@ -51,6 +51,10 @@ export const hostingCandidates = (data: MyLicenses | null): ClientLicense[] =>
     data?.hosting_available && data.hosting_room && data.hosting_price
         ? data.licenses.filter(l => !l.hosting && l.valid && l.mt5_login != null && !needsSetup(l))
         : [];
+
+export const isActuallyCopying = (l: ClientLicense): boolean =>
+    l.is_active && l.valid && !l.is_paused && l.mt5_login != null && !needsSetup(l)
+    && (l.hosting ? l.hosting.state === 'running' : l.connection != null);
 
 // Paid but not set up yet: no account, no way of copying chosen, or a hosting never paid. The license page shows
 // the activation. Without an account, even past its date: connecting it is the way on (and starts a launch code's
@@ -95,7 +99,7 @@ export const nextStep = (l: ClientLicense): NextStep | null => {
     }
     if (!l.connection) {
         return {
-            title: 'O EA do seu computador está desconectado',
+            title: 'O MetaTrader do seu computador está desconectado',
             detail: 'Com o MetaTrader fechado, as operações do trader não chegam à sua conta.',
             action: 'Ver como resolver',
             tone: 'warning',

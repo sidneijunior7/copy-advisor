@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { KeyRound, Monitor, Pencil, Power, PowerOff, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { KeyRound, Monitor, Pencil, Power, PowerOff, RefreshCw, Server, Trash2, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type ClientLicense, type HostingPrice } from '../../api';
 import Card from '../Card';
@@ -15,7 +15,7 @@ import { HOSTING_STATES } from '../../lib/labels';
 import { apiError, formatAgo, formatDateTime } from '../../lib/utils';
 
 // After "Com posições abertas, "
-const UNMANAGED = 'elas ficam sem acompanhamento até a cópia voltar: o que o Master fizer não chega à sua conta.';
+const UNMANAGED = 'elas ficam sem acompanhamento até o servidor voltar: o que o trader fizer não chega à sua conta.';
 
 interface ClientHostingProps {
     license: ClientLicense;
@@ -92,36 +92,54 @@ export default function ClientHosting({ license, available, servers, price, offe
                     )}
 
                     {confirm === 'pause' ? (
-                        <InlineConfirm confirmLabel="Pausar" icon={<PowerOff />} loading={busy}
-                            onConfirm={() => call(() => api.put(`/me/licenses/${license.id}/hosting`, { enabled: false }), 'Cópia pausada', 'Não foi possível pausar.')}
+                        <InlineConfirm confirmLabel="Desligar servidor" icon={<PowerOff />} loading={busy}
+                            onConfirm={() => call(() => api.put(`/me/licenses/${license.id}/hosting`, { enabled: false }), 'Servidor desligado', 'Não foi possível desligar o servidor.')}
                             onCancel={() => setConfirm(null)}>
-                            Pausar a cópia? Com posições abertas, {UNMANAGED}
+                            Desligar o servidor na nuvem? O MetaTrader da sua conta será fechado. Com posições abertas, {UNMANAGED} Se quiser apenas parar de abrir novas operações sem abandonar as abertas, use o botão <strong>Pausar cópia</strong> no topo da página.
                         </InlineConfirm>
                     ) : confirm === 'remove' ? (
                         <InlineConfirm confirmLabel="Remover hospedagem" icon={<Trash2 />} loading={busy}
                             onConfirm={() => call(() => api.delete(`/me/licenses/${license.id}/hosting`), 'Hospedagem removida', 'Não foi possível remover.')}
                             onCancel={() => setConfirm(null)}>
-                            Remover a hospedagem? O terminal é fechado. Com posições abertas, {UNMANAGED} Para usar o EA no
+                            Remover a hospedagem? O terminal é fechado. Com posições abertas, {UNMANAGED} Para usar o robô (EA) no
                             seu computador, gere uma chave depois.
                             {hosted.billing.renewing && ' A assinatura da hospedagem é encerrada agora, sem reembolso do período em curso.'}
                         </InlineConfirm>
                     ) : editing ? hostingForm(() => setEditing(false)) : (
-                        <div className="flex flex-wrap gap-1">
-                            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                                <Pencil /> Trocar senha ou servidor
-                            </Button>
-                            {hosted.enabled ? (
-                                <Button size="sm" variant="ghost" onClick={() => setConfirm('pause')}><PowerOff /> Pausar</Button>
-                            ) : (
-                                <Button size="sm" variant="ghost" loading={busy}
-                                    onClick={() => call(() => api.put(`/me/licenses/${license.id}/hosting`, { enabled: true }), 'Cópia retomada', 'Não foi possível retomar.')}>
-                                    {!busy && <Power />} Retomar
+                        <div className="space-y-3">
+                            <div className="flex flex-wrap gap-2">
+                                <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                                    <Pencil /> Trocar senha ou servidor
                                 </Button>
-                            )}
-                            <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                onClick={() => setConfirm('remove')}>
-                                <Trash2 /> Remover
-                            </Button>
+                                {!hosted.enabled && (
+                                    <Button size="sm" loading={busy}
+                                        onClick={() => call(() => api.put(`/me/licenses/${license.id}/hosting`, { enabled: true }), 'Servidor religado', 'Não foi possível religar o servidor.')}>
+                                        {!busy && <Power />} Religar servidor
+                                    </Button>
+                                )}
+                            </div>
+                            <details className="group rounded-lg border border-border/80 bg-secondary/20">
+                                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                                    Ações avançadas do servidor
+                                    <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                                </summary>
+                                <div className="space-y-2.5 border-t border-border/80 p-3">
+                                    <p className="text-xs text-muted-foreground">
+                                        Para pausar novas entradas com segurança mantendo posições abertas acompanhadas, use o controle <strong>Pausar cópia</strong> no topo da página.
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {hosted.enabled && (
+                                            <Button size="sm" variant="outline" onClick={() => setConfirm('pause')}>
+                                                <PowerOff /> Desligar servidor
+                                            </Button>
+                                        )}
+                                        <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                            onClick={() => setConfirm('remove')}>
+                                            <Trash2 /> Remover hospedagem
+                                        </Button>
+                                    </div>
+                                </div>
+                            </details>
                         </div>
                     )}
                 </div>
@@ -149,7 +167,7 @@ export default function ClientHosting({ license, available, servers, price, offe
                 </HostingOffer>
             )}
 
-            <Card title="EA no seu computador" description="O MetaTrader com o EA precisa ficar aberto durante o pregão." icon={<Monitor />}>
+            <Card title="MetaTrader no seu computador" description="O MetaTrader 5 com o robô (EA) precisa ficar aberto durante o pregão." icon={<Monitor />}>
                 <div className="space-y-4 text-sm">
                     <p>
                         {license.connection
@@ -170,7 +188,7 @@ export default function ClientHosting({ license, available, servers, price, offe
                                 {!busy && <KeyRound />} {license.has_key ? 'Gerar nova chave' : 'Gerar chave'}
                             </Button>
                             <Link to="/client/install" className="font-medium text-primary underline-offset-4 hover:underline">
-                                Como instalar o EA
+                                Como instalar no computador
                             </Link>
                         </div>
                     )}

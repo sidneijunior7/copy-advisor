@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import api, { type ClientLicense, type EduLesson, type EduModule, type Me, type MyEducation, type PublicListing } from '../../api';
 import Poster from '../education/Poster';
 import Sparkline from '../charts/Sparkline';
+import { EmailReminder } from './MySubscriptions';
 import SlideRow from '../SlideRow';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -67,9 +68,16 @@ export default function LeadHome({ highlights, onClaimed }: { highlights: Public
                 </div>
             </section>
 
+            <EmailReminder />
+
             {/* The way, in three steps, each one a shortcut */}
             <section className="space-y-3">
-                <h2 className="text-xl font-bold tracking-tight">Comece por aqui</h2>
+                <div className="space-y-1">
+                    <h2 className="text-xl font-bold tracking-tight">Comece por aqui</h2>
+                    <p className="text-sm text-muted-foreground">
+                        Você só precisa de uma conta MetaTrader 5 em uma corretora (como XP, Clear, Rico, Genial ou outra). Ainda não tem? Explicamos nas aulas.
+                    </p>
+                </div>
                 <ol className="grid gap-3 md:grid-cols-3">
                     <Step n={1} to={next ? `/client/education/${next.id}` : '/client/education'} target="step_lessons"
                         icon={<GraduationCap />} title="Entenda como funciona" done={total > 0 && watched === total}
@@ -77,8 +85,8 @@ export default function LeadHome({ highlights, onClaimed }: { highlights: Public
                         footer={total > 0 ? <Progress done={watched} total={total} /> : null} />
                     <Step n={2} to="/marketplace" target="step_portfolios" icon={<Store />} title="Compare e simule"
                         text="Veja o resultado real, a maior queda e o capital mínimo de cada portfólio, e simule com o seu capital." />
-                    <Step n={3} to="/client/education?aba=duvidas" target="step_faq" icon={<HelpCircle />} title="Assine quando quiser"
-                        text="Escolha o portfólio, contrate e conecte a sua conta MT5. Ficou alguma dúvida? Veja as respostas." />
+                    <Step n={3} to="/client/education?aba=duvidas" target="step_faq" icon={<HelpCircle />} title="Tire suas dúvidas"
+                        text="Precisa de conta na corretora? Pode pausar ou cancelar quando quiser? Veja as respostas diretas." />
                 </ol>
             </section>
 
