@@ -5,37 +5,36 @@ import {
     ArrowLeft,
     ArrowRight,
     BarChart3,
-    Calendar,
     CheckCircle2,
+    ChevronDown,
     ChevronRight,
     Layers,
     Pause,
     Play,
-    Radio,
     RefreshCw,
     ShieldAlert,
     Store,
-    TrendingDown,
     TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import api, { type ClientDashboardData, type MyLicenses } from '../../api';
+import api, { type ClientDashboardData, type ClientResultsWidgets, type MyLicenses } from '../../api';
 import LineChart from '../../components/charts/LineChart';
 import CopyToggle from '../../components/client/CopyToggle';
 import { HostingOfferList } from '../../components/client/HostingOffer';
 import { EmailReminder } from '../../components/client/MySubscriptions';
 import NextSteps from '../../components/client/NextSteps';
+import { TodayNewsCard, TopStrategiesCard } from '../../components/client/ResultsWidgets';
+import WorldMarketMap from '../../components/client/WorldMarketMap';
 import EmptyState from '../../components/EmptyState';
-import KPICard from '../../components/KPICard';
 import PageHeader from '../../components/PageHeader';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { copyState, hostingCandidates, isActuallyCopying, needsSetup, nextStep } from '../../lib/clientLicense';
 import { formatMoney } from '../../lib/money';
 import { apiError, cn, formatDate } from '../../lib/utils';
-import SlideRow from '../../components/SlideRow';
 
 const POLL_MS = 15_000;
+type MobileWidgetTab = 'top' | 'news' | 'map';
 
 export default function ClientDashboard() {
     const [data, setData] = useState<ClientDashboardData | null>(null);
@@ -46,6 +45,9 @@ export default function ClientDashboard() {
     const [masterPausing, setMasterPausing] = useState(false);
     const [confirmMaster, setConfirmMaster] = useState(false);
     const [mine, setMine] = useState<MyLicenses | null>(null);
+    const [widgets, setWidgets] = useState<ClientResultsWidgets | null>(null);
+    const [widgetsLoading, setWidgetsLoading] = useState(true);
+    const [mobileTab, setMobileTab] = useState<MobileWidgetTab>('top');
 
     useEffect(() => {
         let active = true;
@@ -80,6 +82,21 @@ export default function ClientDashboard() {
             window.clearInterval(timer);
         };
     }, [days, reload]);
+
+    useEffect(() => {
+        let active = true;
+        api.get<ClientResultsWidgets>('/me/results-widgets')
+            .then(res => {
+                if (active) setWidgets(res.data);
+            })
+            .catch(err => console.error(err))
+            .finally(() => {
+                if (active) setWidgetsLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [reload]);
 
     const refresh = () => {
         setReload(n => n + 1);
@@ -117,16 +134,16 @@ export default function ClientDashboard() {
                 <Link to="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
                     <ArrowLeft className="size-4" /> Início
                 </Link>
-                <PageHeader
-                    title="Meus resultados"
-                    description="Carregando métricas e desempenho da sua conta..."
-                    icon={<Activity />}
-                />
-                <SlideRow className="md:grid-cols-2 md:gap-4 lg:grid-cols-4">
-                    {[1, 2, 3, 4].map(i => (
-                        <div key={i} className="panel h-28 animate-pulse p-4" />
-                    ))}
-                </SlideRow>
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                    <div className="h-[520px] animate-pulse rounded-2xl border border-border/60 bg-card lg:col-span-6 xl:col-span-7" />
+                    <div className="flex flex-col gap-5 lg:col-span-6 xl:col-span-5">
+                        <div className="grid grid-cols-2 gap-5">
+                            <div className="h-[250px] animate-pulse rounded-2xl border border-border/60 bg-card" />
+                            <div className="h-[250px] animate-pulse rounded-2xl border border-border/60 bg-card" />
+                        </div>
+                        <div className="h-[250px] animate-pulse rounded-2xl border border-border/60 bg-card" />
+                    </div>
+                </div>
             </div>
         );
     }
@@ -180,6 +197,7 @@ export default function ClientDashboard() {
         trades_week,
         profit_month,
         trades_month,
+        total_profit,
         currency,
         curve,
         running_today,
@@ -195,7 +213,6 @@ export default function ClientDashboard() {
         ? mine.licenses.some(l => l.is_active && l.valid && !needsSetup(l))
         : traders.some(t => t.valid);
 
-    // First-time buyer whose copies still need setup/connection and has no trade history yet
     const activationFocus = mine != null
         && mine.licenses.length > 0
         && mine.licenses.every(l => !isActuallyCopying(l) && nextStep(l) !== null)
@@ -214,63 +231,19 @@ export default function ClientDashboard() {
         })),
     }] : [];
 
-    const statusSubValue = attentionCount > 0
-        ? `${attentionCount} ${attentionCount === 1 ? 'cópia precisa' : 'cópias precisam'} de ação`
+    const periodProfit = curve.length > 0
+        ? curve[curve.length - 1].v
+        : days === 7
+            ? profit_week
+            : days === 30
+                ? profit_month
+                : total_profit;
+
+    const statusSub = attentionCount > 0
+        ? `${attentionCount} ${attentionCount === 1 ? 'precisa' : 'precisam'} de ação`
         : totalOpenPositions > 0
-            ? `${totalOpenPositions} ${totalOpenPositions === 1 ? 'ordem aberta agora' : 'ordens abertas agora'}`
-            : 'Nenhuma ordem aberta no momento';
-
-    const kpiCards = (
-        <SlideRow className="md:grid-cols-2 md:gap-4 lg:grid-cols-4">
-            <KPICard
-                label="Lucro Hoje"
-                value={
-                    <span className={cn(profit_today > 0 && 'text-success', profit_today < 0 && 'text-destructive')}>
-                        {profit_today > 0 ? '+' : ''}{formatMoney(profit_today, currency)}
-                    </span>
-                }
-                subValue={`${trades_today} ${trades_today === 1 ? 'operação fechada' : 'operações fechadas'} hoje`}
-                icon={profit_today >= 0 ? <TrendingUp className="size-4" /> : <TrendingDown className="size-4" />}
-            />
-
-            <KPICard
-                label="Lucro na Semana (7d)"
-                value={
-                    <span className={cn(profit_week > 0 && 'text-success', profit_week < 0 && 'text-destructive')}>
-                        {profit_week > 0 ? '+' : ''}{formatMoney(profit_week, currency)}
-                    </span>
-                }
-                subValue={`${trades_week} ${trades_week === 1 ? 'operação' : 'operações'} no período`}
-                icon={<Calendar className="size-4" />}
-            />
-
-            <KPICard
-                label="Lucro no Mês (30d)"
-                value={
-                    <span className={cn(profit_month > 0 && 'text-success', profit_month < 0 && 'text-destructive')}>
-                        {profit_month > 0 ? '+' : ''}{formatMoney(profit_month, currency)}
-                    </span>
-                }
-                subValue={`${trades_month} ${trades_month === 1 ? 'operação' : 'operações'} no período`}
-                icon={<BarChart3 className="size-4" />}
-            />
-
-            <KPICard
-                label="Cópias rodando"
-                value={
-                    <span className="inline-flex items-center gap-2">
-                        <span className={cn(
-                            'size-2.5 rounded-full',
-                            copyingNow > 0 ? 'bg-success animate-pulse' : attentionCount > 0 ? 'bg-warning' : 'bg-muted-foreground',
-                        )} />
-                        {mine ? `${copyingNow} de ${totalLicenses} copiando` : 'Carregando…'}
-                    </span>
-                }
-                subValue={statusSubValue}
-                icon={<Radio className="size-4" />}
-            />
-        </SlideRow>
-    );
+            ? `${totalOpenPositions} ${totalOpenPositions === 1 ? 'aberta agora' : 'abertas agora'}`
+            : 'Sem ordens abertas';
 
     if (activationFocus && mine) {
         return (
@@ -321,58 +294,17 @@ export default function ClientDashboard() {
                 </section>
 
                 <NextSteps licenses={mine.licenses} />
-
-                <details className="group panel">
-                    <summary className="cursor-pointer list-none p-4 text-sm font-medium text-muted-foreground hover:text-foreground">
-                        Ver resumo da conta (sem operações ainda)
-                    </summary>
-                    <div className="border-t border-border p-4">{kpiCards}</div>
-                </details>
             </div>
         );
     }
 
     return (
-        <div className="space-y-6 sm:space-y-8 animate-fade-in">
-            <Link to="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
-                <ArrowLeft className="size-4" /> Início
-            </Link>
-            {/* Header with Title & Master Controls */}
-            <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Meus resultados</h1>
-                    <p className="text-sm text-muted-foreground">
-                        Lucros, curva de evolução, estratégias e controle das suas cópias.
-                    </p>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                    {hasToggleable && (
-                        <Button
-                            variant={all_paused ? 'default' : 'outline'}
-                            size="sm"
-                            onClick={() => setConfirmMaster(v => !v)}
-                            loading={masterPausing}
-                            className={cn(
-                                all_paused
-                                    ? 'bg-success text-success-foreground shadow-none hover:bg-success/90'
-                                    : 'border-warning/50 text-warning hover:bg-warning/10',
-                            )}
-                        >
-                            {!masterPausing && (all_paused ? <Play className="size-3.5 fill-current" /> : <Pause className="size-3.5 fill-current" />)}
-                            {all_paused ? 'Retomar todas' : 'Pausar todas'}
-                        </Button>
-                    )}
-
-                    <Button variant="ghost" size="icon" onClick={refresh} title="Atualizar dados agora" aria-label="Atualizar dados agora" className="size-9">
-                        <RefreshCw className="size-4" />
-                    </Button>
-                </div>
-            </div>
+        <div className="space-y-6 animate-fade-in">
+            <EmailReminder />
 
             {confirmMaster && (
                 <div role="alert" className={cn(
-                    'flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between',
+                    'flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between',
                     all_paused ? 'border-success/40 bg-success/5' : 'border-warning/40 bg-warning/5',
                 )}>
                     <div className="space-y-1 text-sm">
@@ -396,16 +328,235 @@ export default function ClientDashboard() {
                 </div>
             )}
 
-            <EmailReminder />
-
-            {/* Actionable items first */}
             {mine && <NextSteps licenses={mine.licenses} />}
 
-            {/* Top KPI Cards Row */}
-            {kpiCards}
+            {/* Main Bento Split Layout */}
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+                {/* Left Hero Card: Results Chart + Translucent Bottom KPIs */}
+                <section className="relative flex min-h-[460px] flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card p-5 sm:p-6 lg:col-span-6 lg:min-h-[580px] xl:col-span-7">
+                    {/* Subtle ambient radial tint in top-left corner */}
+                    <div className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-primary/5 blur-3xl" />
 
-            {/* Primary section: Your Copies (above the chart so pause/status are effortless on mobile) */}
-            <div className="space-y-4">
+                    {/* Top Controls Row */}
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                        <Link
+                            to="/client"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/60 px-3 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur transition-colors hover:border-foreground/25 hover:text-foreground"
+                        >
+                            <ArrowLeft className="size-3.5" /> Início
+                        </Link>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex items-center rounded-full border border-border/80 bg-background/60 p-0.5 text-xs backdrop-blur">
+                                {[7, 30, 90].map(d => (
+                                    <button
+                                        key={d}
+                                        type="button"
+                                        onClick={() => setDays(d)}
+                                        className={cn(
+                                            'rounded-full px-2.5 py-1 font-mono font-medium transition-colors',
+                                            days === d
+                                                ? 'bg-foreground text-background'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        {d}d
+                                    </button>
+                                ))}
+                            </div>
+
+                            {hasToggleable && (
+                                <Button
+                                    variant={all_paused ? 'default' : 'outline'}
+                                    size="sm"
+                                    onClick={() => setConfirmMaster(v => !v)}
+                                    loading={masterPausing}
+                                    className={cn(
+                                        'h-8 rounded-full px-3 text-xs',
+                                        all_paused
+                                            ? 'bg-success text-success-foreground shadow-none hover:bg-success/90'
+                                            : 'border-warning/50 text-warning hover:bg-warning/10',
+                                    )}
+                                >
+                                    {!masterPausing && (all_paused ? <Play className="size-3 fill-current" /> : <Pause className="size-3 fill-current" />)}
+                                    {all_paused ? 'Retomar todas' : 'Pausar todas'}
+                                </Button>
+                            )}
+
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={refresh}
+                                title="Atualizar dados agora"
+                                aria-label="Atualizar dados agora"
+                                className="size-8 rounded-full"
+                            >
+                                <RefreshCw className="size-3.5" />
+                            </Button>
+                        </div>
+                    </div>
+
+                    {/* Hero Title & Cumulative Value */}
+                    <div className="relative z-10 mt-5 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
+                            <span className="uppercase tracking-[0.14em] font-medium">
+                                Lucro acumulado ({days}d)
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                                <span className={cn(
+                                    'size-1.5 rounded-full',
+                                    copyingNow > 0 ? 'bg-success animate-pulse' : attentionCount > 0 ? 'bg-warning' : 'bg-muted-foreground',
+                                )} />
+                                {mine ? `${copyingNow} de ${totalLicenses} copiando` : '…'}
+                            </span>
+                        </div>
+                        <h1 className={cn(
+                            'font-spartan text-3xl font-bold tracking-tight tabular-nums sm:text-4xl lg:text-[2.6rem]',
+                            periodProfit > 0 ? 'text-success' : periodProfit < 0 ? 'text-destructive' : 'text-foreground',
+                        )}>
+                            {periodProfit > 0 ? '+' : ''}{formatMoney(periodProfit, currency)}
+                        </h1>
+                        <p className="text-xs text-muted-foreground">
+                            Evolução do resultado fechado pelas suas cópias
+                        </p>
+                    </div>
+
+                    {/* Chart Stage */}
+                    <div className="relative my-3 flex min-h-[240px] flex-1 flex-col justify-center">
+                        {chartSeries.length > 0 ? (
+                            <div className="relative">
+                                <LineChart
+                                    series={chartSeries}
+                                    ariaLabel="Gráfico de Lucro Acumulado"
+                                    formatValue={v => formatMoney(v, currency)}
+                                    formatTime={t => formatDate(t)}
+                                    height={265}
+                                    zeroLine
+                                    area
+                                />
+                                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card/90 to-transparent" />
+                            </div>
+                        ) : (
+                            <div className="flex h-56 flex-col items-center justify-center p-4 text-center">
+                                <BarChart3 className="mb-2 size-8 text-muted-foreground/40" strokeWidth={1.5} />
+                                <p className="text-sm font-medium text-muted-foreground">Sem operações fechadas neste período</p>
+                                <p className="text-xs text-muted-foreground/75">O gráfico se formará conforme suas cópias forem finalizadas.</p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* 4 Translucent KPI Cards overlapping bottom edge of the chart area */}
+                    <div className="relative z-10 -mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div className="rounded-xl border border-border/70 bg-background/75 p-3 backdrop-blur-md">
+                            <p className="text-[11px] font-medium text-muted-foreground">Hoje</p>
+                            <p className={cn(
+                                'mt-1 truncate font-mono text-sm font-semibold tabular-nums sm:text-base',
+                                profit_today > 0 && 'text-success',
+                                profit_today < 0 && 'text-destructive',
+                            )}>
+                                {profit_today > 0 ? '+' : ''}{formatMoney(profit_today, currency)}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                {trades_today} {trades_today === 1 ? 'operação' : 'operações'}
+                            </p>
+                        </div>
+
+                        <div className="rounded-xl border border-border/70 bg-background/75 p-3 backdrop-blur-md">
+                            <p className="text-[11px] font-medium text-muted-foreground">7 dias</p>
+                            <p className={cn(
+                                'mt-1 truncate font-mono text-sm font-semibold tabular-nums sm:text-base',
+                                profit_week > 0 && 'text-success',
+                                profit_week < 0 && 'text-destructive',
+                            )}>
+                                {profit_week > 0 ? '+' : ''}{formatMoney(profit_week, currency)}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                {trades_week} {trades_week === 1 ? 'operação' : 'operações'}
+                            </p>
+                        </div>
+
+                        <div className="rounded-xl border border-border/70 bg-background/75 p-3 backdrop-blur-md">
+                            <p className="text-[11px] font-medium text-muted-foreground">30 dias</p>
+                            <p className={cn(
+                                'mt-1 truncate font-mono text-sm font-semibold tabular-nums sm:text-base',
+                                profit_month > 0 && 'text-success',
+                                profit_month < 0 && 'text-destructive',
+                            )}>
+                                {profit_month > 0 ? '+' : ''}{formatMoney(profit_month, currency)}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                {trades_month} {trades_month === 1 ? 'operação' : 'operações'}
+                            </p>
+                        </div>
+
+                        <div className="rounded-xl border border-border/70 bg-background/75 p-3 backdrop-blur-md">
+                            <p className="text-[11px] font-medium text-muted-foreground">Cópias</p>
+                            <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-sm font-semibold tabular-nums sm:text-base">
+                                <span className={cn(
+                                    'size-2 rounded-full',
+                                    copyingNow > 0 ? 'bg-success' : attentionCount > 0 ? 'bg-warning' : 'bg-muted-foreground',
+                                )} />
+                                {mine ? `${copyingNow}/${totalLicenses}` : '…'}
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{statusSub}</p>
+                        </div>
+                    </div>
+                </section>
+
+                {/* Right Column: Top 5 + News (top) & World Market Map (bottom) */}
+                <div className="flex flex-col gap-5 lg:col-span-6 xl:col-span-5">
+                    {/* Desktop Bento Right */}
+                    <div className="hidden h-full flex-col gap-5 lg:flex">
+                        <div className="grid grid-cols-2 gap-5">
+                            <TopStrategiesCard items={widgets?.top_strategies ?? []} loading={widgetsLoading} />
+                            <TodayNewsCard news={widgets?.news ?? null} loading={widgetsLoading} />
+                        </div>
+                        <div className="flex-1">
+                            <WorldMarketMap indices={widgets?.indices ?? []} loading={widgetsLoading} />
+                        </div>
+                    </div>
+
+                    {/* Mobile Tabbed Market Widgets */}
+                    <div className="space-y-3 lg:hidden">
+                        <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl border border-border/80 bg-card p-1">
+                            {([
+                                ['top', 'Top 5'],
+                                ['news', 'Notícias'],
+                                ['map', 'Índices'],
+                            ] as const).map(([key, label]) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={mobileTab === key}
+                                    onClick={() => setMobileTab(key)}
+                                    className={cn(
+                                        'rounded-lg py-2 text-xs font-medium transition-colors',
+                                        mobileTab === key
+                                            ? 'bg-foreground text-background'
+                                            : 'text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {mobileTab === 'top' && (
+                            <TopStrategiesCard items={widgets?.top_strategies ?? []} loading={widgetsLoading} />
+                        )}
+                        {mobileTab === 'news' && (
+                            <TodayNewsCard news={widgets?.news ?? null} loading={widgetsLoading} />
+                        )}
+                        {mobileTab === 'map' && (
+                            <WorldMarketMap indices={widgets?.indices ?? []} loading={widgetsLoading} compact />
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* Your Copies Section */}
+            <div className="space-y-4 pt-2">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h2 className="text-xl font-bold tracking-tight">Suas cópias</h2>
@@ -502,107 +653,55 @@ export default function ClientDashboard() {
                 </div>
             </div>
 
-            {/* Middle Section: Cumulative Chart & Running Strategies */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="panel space-y-4 p-5 sm:p-6 lg:col-span-2">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h2 className="text-lg font-semibold tracking-tight">Lucro Acumulado na Conta</h2>
-                            <p className="text-xs text-muted-foreground">Evolução do saldo fechado pelas suas cópias</p>
+            {/* Running Today Strategies (collapsible so the main bento stays uncluttered) */}
+            {running_today.length > 0 && (
+                <details className="group panel">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
+                        <div className="flex items-center gap-2.5">
+                            <Layers className="size-4 text-muted-foreground" strokeWidth={1.6} />
+                            <div>
+                                <span className="text-sm font-semibold">Estratégias rodando hoje</span>
+                                <span className="ml-2 font-mono text-xs text-muted-foreground">({running_today.length})</span>
+                            </div>
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs">
-                            <span className="text-muted-foreground">Janela:</span>
-                            {[7, 30, 90].map(d => (
-                                <button
-                                    key={d}
-                                    type="button"
-                                    onClick={() => setDays(d)}
-                                    className={cn(
-                                        'rounded-md px-2.5 py-1 font-medium transition-colors',
-                                        days === d
-                                            ? 'bg-primary text-primary-foreground'
-                                            : 'bg-muted/50 text-muted-foreground hover:bg-muted',
-                                    )}
+                        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="grid grid-cols-1 gap-3 border-t border-border p-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {running_today.map((s, idx) => {
+                            const isOperating = s.open_positions > 0 || s.trades_today > 0;
+                            return (
+                                <Link
+                                    key={`${s.license_id}-${s.magic_number ?? idx}`}
+                                    to={`/client/licenses/${s.license_id}`}
+                                    className="block rounded-lg border border-border bg-card/60 p-3 text-sm transition-colors hover:border-primary/30"
                                 >
-                                    {d}d
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {chartSeries.length > 0 ? (
-                        <div className="pt-2">
-                            <LineChart
-                                series={chartSeries}
-                                ariaLabel="Gráfico de Lucro Acumulado"
-                                formatValue={v => formatMoney(v, currency)}
-                                formatTime={t => formatDate(t)}
-                                height={240}
-                                zeroLine
-                                area
-                            />
-                        </div>
-                    ) : (
-                        <div className="flex h-56 flex-col items-center justify-center p-4 text-center">
-                            <BarChart3 className="mb-2 size-8 text-muted-foreground/50" />
-                            <p className="text-sm font-medium text-muted-foreground">Sem operações fechadas neste período</p>
-                            <p className="text-xs text-muted-foreground/70">O gráfico se formará conforme suas cópias forem finalizadas.</p>
-                        </div>
-                    )}
-                </div>
-
-                <div className="panel space-y-4 p-5 sm:p-6">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h2 className="text-lg font-semibold tracking-tight">Estratégias Hoje</h2>
-                            <p className="text-xs text-muted-foreground">Subestratégias dos portfólios que você copia</p>
-                        </div>
-                        <Badge variant="primary" className="text-xs">{running_today.length}</Badge>
-                    </div>
-
-                    {running_today.length === 0 ? (
-                        <div className="flex h-48 flex-col items-center justify-center p-4 text-center">
-                            <Layers className="mb-2 size-8 text-muted-foreground/50" />
-                            <p className="text-xs text-muted-foreground">Nenhuma estratégia configurada ainda.</p>
-                        </div>
-                    ) : (
-                        <div className="max-h-[300px] space-y-3 overflow-y-auto pr-1 scrollbar-none">
-                            {running_today.map((s, idx) => {
-                                const isOperating = s.open_positions > 0 || s.trades_today > 0;
-                                return (
-                                    <Link
-                                        key={`${s.license_id}-${s.magic_number ?? idx}`}
-                                        to={`/client/licenses/${s.license_id}`}
-                                        className="block rounded-lg border border-border bg-card/60 p-3 text-sm transition-colors hover:border-primary/30"
-                                    >
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div className="min-w-0">
-                                                <p className="truncate font-semibold">{s.strategy_name}</p>
-                                                <p className="truncate text-[11px] text-muted-foreground">
-                                                    {s.portfolio_name} {s.manager_name ? `· ${s.manager_name}` : ''}
-                                                </p>
-                                            </div>
-                                            <Badge
-                                                variant={s.is_paused ? 'warning' : isOperating ? 'success' : 'muted'}
-                                                className="text-[10px]"
-                                            >
-                                                {s.status}
-                                            </Badge>
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="truncate font-semibold">{s.strategy_name}</p>
+                                            <p className="truncate text-[11px] text-muted-foreground">
+                                                {s.portfolio_name} {s.manager_name ? `· ${s.manager_name}` : ''}
+                                            </p>
                                         </div>
+                                        <Badge
+                                            variant={s.is_paused ? 'warning' : isOperating ? 'success' : 'muted'}
+                                            className="text-[10px]"
+                                        >
+                                            {s.status}
+                                        </Badge>
+                                    </div>
 
-                                        <div className="mt-2.5 flex items-center justify-between border-t border-border/50 pt-2 text-xs text-muted-foreground">
-                                            <span>Hoje: <strong>{s.trades_today} op.</strong></span>
-                                            <span className={cn('font-mono font-medium', s.profit_today > 0 && 'text-success', s.profit_today < 0 && 'text-destructive')}>
-                                                {s.profit_today !== 0 ? `${s.profit_today > 0 ? '+' : ''}${formatMoney(s.profit_today, s.currency)}` : '0,00'}
-                                            </span>
-                                        </div>
-                                    </Link>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-            </div>
+                                    <div className="mt-2.5 flex items-center justify-between border-t border-border/50 pt-2 text-xs text-muted-foreground">
+                                        <span>Hoje: <strong>{s.trades_today} op.</strong></span>
+                                        <span className={cn('font-mono font-medium', s.profit_today > 0 && 'text-success', s.profit_today < 0 && 'text-destructive')}>
+                                            {s.profit_today !== 0 ? `${s.profit_today > 0 ? '+' : ''}${formatMoney(s.profit_today, s.currency)}` : '0,00'}
+                                        </span>
+                                    </div>
+                                </Link>
+                            );
+                        })}
+                    </div>
+                </details>
+            )}
 
             {/* Hosting upsell: shown only when no copy needs attention */}
             {mine?.hosting_price && attentionCount === 0 && (

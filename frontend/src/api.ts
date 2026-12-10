@@ -348,6 +348,50 @@ export type ClientDashboardData = {
     lead_highlights: PublicListing[];
 };
 
+export type TopStrategy = {
+    strategy_id: number;
+    strategy_name: string;
+    portfolio_name: string;
+    listing_slug: string;
+    manager_name: string | null;
+    per_lot: number;
+    net: number;
+    lots: number;
+    trades: number;
+    currency: string;
+    copied: boolean;
+    license_id: number | null;
+};
+
+export type MarketNewsEvent = {
+    time: string;
+    country: string;
+    title: string;
+    impact: 'high' | 'medium' | 'low' | 'holiday';
+    forecast: string | null;
+    previous: string | null;
+};
+
+export type GlobalIndex = {
+    code: string;
+    name: string;
+    symbol: string;
+    city: string;
+    lat: number;
+    lon: number;
+    price: number | null;
+    change_pct: number | null;
+    status: 'open' | 'pre' | 'closed';
+    local_time: string;
+};
+
+export type ClientResultsWidgets = {
+    top_strategies: TopStrategy[];
+    news: { day_label: string; events: MarketNewsEvent[] };
+    indices: GlobalIndex[];
+    updated_at: string;
+};
+
 export type MyLicenses = {
     hosting_available: boolean; servers: string[]; hosting_price: HostingPrice | null;
     hosting_room: boolean; // The pods have room for one more: without it, hosting is not offered

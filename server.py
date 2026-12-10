@@ -35,6 +35,7 @@ import followers
 import hosting
 import keys
 import mailer
+import market_pulse
 import marketplace
 import models
 import auth
@@ -1339,6 +1340,13 @@ def get_client_dashboard(days: int = 30, current_user: models.User = Depends(get
     """Overview for the client/subscriber: today, week and month profit, running strategies, cumulative curve, traders."""
     client_only(current_user)
     return clients.client_dashboard(db, current_user, datetime.datetime.utcnow(), days=days)
+
+
+@app.get("/me/results-widgets")
+def get_client_results_widgets(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Top 5 published strategies by monthly profit/lot, today's economic events, and Yahoo Finance global indices."""
+    client_only(current_user)
+    return market_pulse.results_widgets(db, current_user, datetime.datetime.utcnow())
 
 @app.put("/me/licenses/{license_id}/pause")
 def pause_my_license(license_id: int, data: PauseIn, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
