@@ -534,21 +534,52 @@ def test_the_admins_hear_of_a_paid_terminal_waiting_for_a_pod(client, hosting_on
         db.close()
 
 
-def test_hosting_chosen_in_the_checkout_is_paid_with_the_portfolio(client, hosting_on):
+def legacy_bundle(client, s):
+    """Simulates a portfolio subscription created before hosting became a separate checkout."""
+    s["items"]["data"].append({
+        "id": f"si_{s['id']}_h", "price": {"id": "price_hosting"}, "quantity": 1,
+        "current_period_end": s["items"]["data"][0]["current_period_end"],
+    })
+    assert send(client, {"type": "customer.subscription.updated", "data": {"object": s}}).status_code == 200
+
+
+def test_the_portfolio_checkout_never_charges_hosting(client, hosting_on):
     fake = hosting_on
     login = int(uuid.uuid4().int % 10**9)
-    cli, listing, lic, s = paid_license(client, fake, plan=0, wants_hosting=True, mt5_login=login)
-    small, big = listing["plans"]
+    cli, listing, lic, _ = paid_license(client, fake, plan=0, wants_hosting=True, mt5_login=login)
+    small, _ = listing["plans"]
     params = fake.sessions[next(reversed(fake.sessions))]["params"]
-    assert params["line_items"] == [{"price": small["stripe_price_id"], "quantity": 1},
-                                    {"price": "price_hosting", "quantity": 1}]
+    assert params["line_items"] == [{"price": small["stripe_price_id"], "quantity": 1}]
     assert lic["valid"] and lic["max_lots"] == 2 and lic["billing"]["plan"]["id"] == small["id"]
+
+    # Hosting is set up and paid separately on the license
+    pod = make_pod("separate-pod")
+    sync(client, pod, capacity=2)
+    r = client.put(f"/me/licenses/{lic['id']}/hosting", headers=cli, json={"server": "Tickmill-Demo", "password": "p4ss"})
+    assert r.status_code == 200, r.text
+    assert not r.json()["billing"]["paid"] and r.json()["billing"]["status"] is None
+
+    opened = len(fake.sessions)
+    r = client.post(f"/me/licenses/{lic['id']}/hosting/checkout", headers=cli)
+    assert r.status_code == 200 and len(fake.sessions) == opened + 1
+    h_sid = r.json()["url"].rsplit("/", 1)[1]
+    h_params = fake.sessions[h_sid]["params"]
+    assert h_params["line_items"] == [{"price": "price_hosting", "quantity": 1}]
+    assert "trial_end" not in h_params["subscription_data"]
+
+
+def test_a_legacy_hosting_item_keeps_working_but_is_not_resumed(client, hosting_on):
+    fake = hosting_on
+    login = int(uuid.uuid4().int % 10**9)
+    cli, listing, lic, s = paid_license(client, fake, plan=0, wants_hosting=False, mt5_login=login)
+    _, big = listing["plans"]
+    legacy_bundle(client, s)
 
     # Set up after paying: already paid, so it does not wait for room, and no second payment is opened
     old_hash = license_hash(lic["id"])
     r = client.put(f"/me/licenses/{lic['id']}/hosting", headers=cli, json={"server": "Tickmill-Demo", "password": "p4ss"})
     assert r.status_code == 200, r.text
-    assert r.json()["billing"]["paid"] and r.json()["billing"]["status"] == "active"
+    assert r.json()["billing"]["paid"] and r.json()["billing"]["status"] == "active" and r.json()["billing"]["bundled"]
     opened = len(fake.sessions)
     r = client.post(f"/me/licenses/{lic['id']}/hosting/checkout", headers=cli)
     assert r.status_code == 409 and len(fake.sessions) == opened  # Already paid
@@ -556,7 +587,7 @@ def test_hosting_chosen_in_the_checkout_is_paid_with_the_portfolio(client, hosti
     [t] = sync(client, pod)
     assert t["enabled"] and keys.key_hash(t["license_key"]) == license_hash(lic["id"]) != old_hash
 
-    # The plan changes on its own item; the hosting stays
+    # The plan changes on its own item; the legacy hosting stays
     r = client.post(f"/me/subscriptions/{lic['billing']['subscription_id']}/plan", headers=cli, json={"plan_id": big["id"]})
     assert r.status_code == 200, r.text
     assert sorted(i["price"]["id"] for i in s["items"]["data"]) == sorted([big["stripe_price_id"], "price_hosting"])
@@ -569,35 +600,36 @@ def test_hosting_chosen_in_the_checkout_is_paid_with_the_portfolio(client, hosti
     send(client, {"type": "customer.subscription.updated", "data": {"object": s}})
     assert sync(client, pod)[0]["enabled"] and mine(client, cli, lic["id"])["valid"]
 
-    # Resuming puts it back, charged with the next renewal
+    # Resuming back into the portfolio subscription is refused
     r = client.post(f"/me/licenses/{lic['id']}/hosting/renewal", headers=cli, json={"renew": True})
-    assert r.status_code == 200 and not r.json()["hosting"]["billing"]["cancel_at_period_end"]
-    assert fake.item_changes[-1] == ("add", {"subscription": s["id"], "price": "price_hosting", "quantity": 1,
-                                             "proration_behavior": "none"})
+    assert r.status_code == 409
+    assert all(c[0] != "add" for c in fake.item_changes)
 
-    # A renewal extends both
-    for i in s["items"]["data"]:
-        i["current_period_end"] += 30 * DAY
-    send(client, {"type": "invoice.paid", "data": {"object": {"subscription": s["id"]}}})
+    # Subscribing separately starts charging only when the paid period ends (trial_end)
+    r = client.post(f"/me/licenses/{lic['id']}/hosting/checkout", headers=cli)
+    assert r.status_code == 200, r.text
+    h_sid = r.json()["url"].rsplit("/", 1)[1]
+    h_params = fake.sessions[h_sid]["params"]
+    assert h_params["line_items"] == [{"price": "price_hosting", "quantity": 1}]
+    assert abs(h_params["subscription_data"]["trial_end"] - s["items"]["data"][0]["current_period_end"]) <= 5
+
+    event = fake.pay(h_sid)
+    new_sub_id = event["data"]["object"]["subscription"]
+    assert send(client, event).status_code == 200
     db = database.SessionLocal()
     try:
         row = db.query(models.HostedTerminal).filter(models.HostedTerminal.license_id == lic["id"]).one()
-        assert row.stripe_subscription_id == s["id"] and row.stripe_item_id is not None
-        assert (row.stripe_period_end - datetime.datetime.utcnow()).days >= 59
+        assert row.stripe_item_id is None and row.stripe_subscription_id == new_sub_id
     finally:
         db.close()
-
-    # Removing the hosting removes its item only
-    assert client.delete(f"/me/licenses/{lic['id']}/hosting", headers=cli).status_code == 200
-    assert fake.item_changes[-1][0] == "delete" and fake.cancelled == []
-    assert [i["price"]["id"] for i in s["items"]["data"]] == [big["stripe_price_id"]]
-    assert sync(client, pod) == []
+    assert sync(client, pod)[0]["enabled"]
 
 
 def test_the_portfolio_ending_stops_the_hosting_paid_with_it(client, hosting_on):
     fake = hosting_on
     login = int(uuid.uuid4().int % 10**9)
-    cli, _, lic, s = paid_license(client, fake, wants_hosting=True, mt5_login=login)
+    cli, _, lic, s = paid_license(client, fake, wants_hosting=False, mt5_login=login)
+    legacy_bundle(client, s)
     pod = make_pod("bundled-end-pod")
     client.put(f"/me/licenses/{lic['id']}/hosting", headers=cli, json={"server": "Tickmill-Demo", "password": "p4ss"})
     assert sync(client, pod)[0]["enabled"]

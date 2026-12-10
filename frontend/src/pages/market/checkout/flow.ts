@@ -5,7 +5,6 @@ export type StepId =
     | 'capital' // How much the client means to invest: the simulation after it is said over this amount
     | 'contracts'
     | 'email'
-    | 'hosting'
     | 'login_password'
     | 'name' // On a phone: the name and the password
     | 'register_password' // Old address of the password screen, now part of 'name': it lands there
@@ -13,11 +12,10 @@ export type StepId =
     | 'details' // Name, password and CPF on one screen: a wide screen has room for them
     | 'summary';
 
-export type StageId = 'plan' | 'hosting' | 'account' | 'payment' | 'activate';
+export type StageId = 'plan' | 'account' | 'payment' | 'activate';
 
 export const STAGE_LABELS: Record<StageId, string> = {
     plan: 'Plano',
-    hosting: 'Como rodar',
     account: 'Sua conta',
     payment: 'Pagamento',
     activate: 'Ativar',
@@ -28,7 +26,6 @@ export const ACCOUNT_STEPS: StepId[] = ['login_password', 'name', 'register_pass
 export type FlowOptions = {
     promo: boolean; // Came with a launch code: no plan to choose, only the account and the free days
     loggedIn: boolean;
-    hosting: boolean; // The cloud has room: "Como rodar" is a real choice
     emailExists: boolean | null; // Known after the email step
     compact: boolean; // A phone: the sign-up in two screens instead of one
 };
@@ -43,23 +40,21 @@ export function buildFlow(o: FlowOptions): StepId[] {
         'capital',
         'contracts',
         ...(o.loggedIn ? [] : ['email' as StepId]), // Right after the simulator: the simulation can be sent to it
-        ...(o.hosting ? ['hosting' as StepId] : []),
         ...account,
         'summary',
     ];
 }
 
 // The stages for a flow that started as a guest or signed in; a guest who signs in halfway keeps "Sua conta" done
-export function buildStages(o: { promo: boolean; startedAsGuest: boolean; hosting: boolean }): StageId[] {
+export function buildStages(o: { promo: boolean; startedAsGuest: boolean }): StageId[] {
     if (o.promo) return [...(o.startedAsGuest ? ['account' as StageId] : []), 'activate'];
-    return ['plan', ...(o.hosting ? ['hosting' as StageId] : []), ...(o.startedAsGuest ? ['account' as StageId] : []), 'payment'];
+    return ['plan', ...(o.startedAsGuest ? ['account' as StageId] : []), 'payment'];
 }
 
 export function stageOf(step: StepId, promo: boolean): StageId {
     if (step === 'summary') return promo ? 'activate' : 'payment';
     if (step === 'capital' || step === 'contracts') return 'plan';
     if (step === 'email') return promo ? 'account' : 'plan';
-    if (step === 'hosting') return 'hosting';
     return 'account';
 }
 

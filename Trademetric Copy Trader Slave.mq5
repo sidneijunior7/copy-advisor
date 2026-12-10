@@ -402,7 +402,8 @@ void Welcome(string msg) {
 
 void AtualizarLicenca(bool ativa, double max_lots) {
   if (max_lots != max_lots_limit)
-    PrintFormat("Limite de lotes por estratégia: %s", DoubleToString(max_lots, 2));
+    PrintFormat("Limite de lotes por estratégia: %s",
+                DoubleToString(max_lots, 2));
   max_lots_limit = max_lots;
   if (ativa == licenca_ativa)
     return;
@@ -568,16 +569,16 @@ void AplicarEstado(string uid, int type, string master_symbol, double vol,
       AlvoNoLimite(c, uid, sym, c >= 0 ? copias[c].magic : magic, cheio);
   if (cheio - alvo > 1e-9) {
     int vd = VolumeDigits(sym);
-    if (AvisarUmaVez("limite:" + uid + ":" + DoubleToString(cheio, vd),
-                     alvo > 0 ? StringFormat("Limite de %s lotes por estratégia: "
-                                             "cópia %s com %s em vez de %s",
-                                             DoubleToString(max_lots_limit, 2),
-                                             uid, DoubleToString(alvo, vd),
-                                             DoubleToString(cheio, vd))
-                              : StringFormat("Limite de %s lotes da estratégia "
-                                             "atingido: posição %s não copiada",
-                                             DoubleToString(max_lots_limit, 2),
-                                             uid)) &&
+    if (AvisarUmaVez(
+            "limite:" + uid + ":" + DoubleToString(cheio, vd),
+            alvo > 0 ? StringFormat("Limite de %s lotes por estratégia: "
+                                    "cópia %s com %s em vez de %s",
+                                    DoubleToString(max_lots_limit, 2), uid,
+                                    DoubleToString(alvo, vd),
+                                    DoubleToString(cheio, vd))
+                     : StringFormat("Limite de %s lotes da estratégia "
+                                    "atingido: posição %s não copiada",
+                                    DoubleToString(max_lots_limit, 2), uid)) &&
         (c >= 0 || licenca_ativa))
       // O painel mostra o volume que ficou de fora, uma vez por volume do
       // master

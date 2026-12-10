@@ -1,10 +1,10 @@
 import { AlertTriangle, ArrowRight, Minus, Pencil, Plus } from 'lucide-react';
-import type { HostingPrice, PortfolioSimulation, SimulationStep } from '../../../api';
+import type { PortfolioSimulation, SimulationStep } from '../../../api';
 import ColumnChart from '../../../components/charts/ColumnChart';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { formatMonth } from '../../../lib/labels';
-import { formatMoney, hostingPriceLabel, periodLabel as periodName, signedPct } from '../../../lib/money';
+import { formatMoney, periodLabel as periodName, signedPct } from '../../../lib/money';
 import { riskOf } from '../../../lib/risk';
 import { cn } from '../../../lib/utils';
 import { lotsLabel, perContractFalls, periodWords, planTitle, radioKeys, signedMoney, stepLabel, stepScale } from './format';
@@ -159,14 +159,13 @@ function HindsightCard({ capital, result, afterFees, drop, start, period, curren
     );
 }
 
-export default function ContractsStep({ steps, tierIdx, onTier, simulation, currency, capital, hostingPrice, onEditCapital, onContinue }: {
+export default function ContractsStep({ steps, tierIdx, onTier, simulation, currency, capital, onEditCapital, onContinue }: {
     steps: SimulationStep[];
     tierIdx: number;
     onTier: (idx: number) => void;
     simulation: PortfolioSimulation | null;
     currency: string;
     capital: number; // The amount the client said in the step before, or the suggested minimum
-    hostingPrice: HostingPrice | null; // The cloud's price, when it is offered and charged apart
     onEditCapital: () => void;
     onContinue: () => void;
 }) {
@@ -300,8 +299,7 @@ export default function ContractsStep({ steps, tierIdx, onTier, simulation, curr
             )}
 
             <p className="text-xs text-muted-foreground">
-                O líquido não inclui corretagem, emolumentos, impostos e slippage, que dependem da sua corretora
-                {hostingPrice ? `, nem a nuvem, se você escolher rodar nela (${hostingPriceLabel(hostingPrice)})` : ''}.
+                O líquido não inclui corretagem, emolumentos, impostos e slippage, que dependem da sua corretora.
                 Resultados passados não garantem resultados futuros.
             </p>
 

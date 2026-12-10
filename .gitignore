@@ -68,6 +68,12 @@ ANALISE_RES21.md
 PLANO_ECOSSISTEMA.md
 PLANO_MVP.md
 AUDITORIA_PERFORMANCE.md
+AUDITORIA_UX_CHECKOUT.md
+IMPLEMENTAR_UX_CHECKOUT.md
+PLANO_SIMULADOR.md
+REVISAO_DESIGN_CHECKOUT.md
+REVISAO_PRIVACIDADE_LGPD_CVM.md
+FUNIL_EXPLICADO.html
 
 # --- Spikes & Ferramentas Internas ---
 tools/spike/ea/
@@ -77,3 +83,4 @@ tools/perf/
 .claude/settings.local.json
 AVALIACAO_BANCO_PROPRIO.md
 secrets/
+frontend/public/video_2.mp4

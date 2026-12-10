@@ -12,11 +12,9 @@ charged or credited at once, prorated), raises the units (charged at once, prora
 renewal, the license keeping the units paid for until then), and cancels or resumes the renewal; the card and the invoices are on Stripe's
 portal. Listings without plans keep the manager's checkout link and the approval by hand.
 
-Hosting the client's terminal (hosting.py) is charged at the platform's single hosting price, in one of two ways:
-chosen in the checkout, it is a second item of the portfolio's subscription, paid with it and linked to the terminal
-once the client sets it up; taken later, it is a subscription of its own. Either way it is cancelled apart from the
-portfolio: the item is removed, or the subscription cancelled. The webhook tells them apart by the metadata and the
-items' prices.
+Hosting the client's terminal (hosting.py) is always a subscription of its own on the platform's hosting price,
+opened from the license page. Subscriptions created before this change may still carry hosting as a second item of
+the portfolio subscription (legacy): those are synced, cancelled and removed as before, but never created nor re-added.
 
 Configuration: STRIPE_SECRET_KEY (sk_test_... or sk_live_...), STRIPE_WEBHOOK_SECRET (whsec_...), PUBLIC_URL and,
 to charge for hosting, STRIPE_HOSTING_PRICE_ID (a recurring price_...).
@@ -154,21 +152,8 @@ def expire_checkout(sub: models.Subscription):
         logger.warning(f"Subscription {sub.id}: could not expire Checkout {sub.stripe_session_id}: {e}")
 
 
-def _bundles_hosting(db: Session, sub: models.Subscription, lic: Optional[models.License]) -> bool:
-    """The client chose the cloud in the checkout: the hosting goes in the same payment, unless the license's
-    terminal does not pay or already pays for it on a subscription of its own. Stripe puts in one subscription
-    only prices of the same currency and period: otherwise the hosting is paid apart, as before."""
-    if not sub.wants_hosting or hosting_price() is None or not sub.listing.hosting_allowed:
-        return False
-    if not bundles_with(sub.plan):
-        return False
-    t = None if lic is None else (db.query(models.HostedTerminal)
-                                  .filter(models.HostedTerminal.license_id == lic.id).first())
-    return t is None or not (t.exempt or (t.stripe_item_id is None and t.stripe_status in RENEWING))
-
-
 def checkout(db: Session, sub: models.Subscription, now: datetime.datetime) -> str:
-    """A Checkout for a pending request, with the hosting when the client chose it. A renewal of a license with
+    """A Checkout for a pending request: only the plan; hosting is paid apart. A renewal of a license with
     time left starts charging when it ends."""
     listing, user = sub.listing, sub.client
     expire_checkout(sub)
@@ -178,8 +163,6 @@ def checkout(db: Session, sub: models.Subscription, now: datetime.datetime) -> s
     if sub.kind == "renewal" and lic is not None and lic.expires_at is not None and lic.expires_at > now + MIN_TRIAL:
         subscription_data["trial_end"] = int(lic.expires_at.replace(tzinfo=datetime.timezone.utc).timestamp())
     line_items = [{"price": sub.plan.stripe_price_id, "quantity": marketplace.quantity_for(sub.plan, sub.quantity)}]
-    if _bundles_hosting(db, sub, lic):
-        line_items.append({"price": hosting_price(), "quantity": 1})
     params = {
         "mode": "subscription", "line_items": line_items,
         "client_reference_id": str(sub.id), "metadata": data, "subscription_data": subscription_data,
@@ -285,12 +268,13 @@ def _price_id(item: dict) -> Optional[str]:
 
 
 def hosting_item(s: dict) -> Optional[dict]:
-    """The hosting bought with the portfolio: the subscription's item at the hosting price."""
+    """Legacy: the hosting bought with the portfolio: the subscription's item at the hosting price."""
     price = hosting_price()
     return next((i for i in _items(s) if price is not None and _price_id(i) == price), None)
 
 
 def _plan_item(s: dict) -> Optional[dict]:
+    """The subscription's plan item (filtering out any legacy bundled hosting item)."""
     price = hosting_price()
     return next((i for i in _items(s) if price is None or _price_id(i) != price), None)
 
@@ -422,13 +406,6 @@ def hosting_terms() -> Optional[dict]:
     return terms
 
 
-def bundles_with(plan: Optional[models.ListingPlan]) -> bool:
-    """Whether the hosting can go in the plan's subscription: same currency and period."""
-    terms = hosting_terms()
-    return (plan is not None and terms is not None and terms["currency"] == plan.currency
-            and terms["days"] == plan.days)
-
-
 def _terminal_of(db: Session, s: dict) -> Optional[models.HostedTerminal]:
     """The terminal whose hosting is this whole subscription; one paid with the portfolio is synced with it."""
     ours = (s.get("metadata") or {}).get("hosted_terminal_id")
@@ -439,8 +416,8 @@ def _terminal_of(db: Session, s: dict) -> Optional[models.HostedTerminal]:
 
 
 def _sync_bundled(db: Session, sub: models.Subscription, s: dict, now: datetime.datetime):
-    """The hosting paid with the portfolio follows its subscription while the item is there; an item removed leaves
-    the terminal running until the paid period ends."""
+    """Legacy: the hosting paid with the portfolio follows its subscription while the item is there; an item removed
+    leaves the terminal running until the paid period ends."""
     if sub.license_id is None:
         return
     t = db.query(models.HostedTerminal).filter(models.HostedTerminal.license_id == sub.license_id).first()
@@ -455,8 +432,8 @@ def _sync_bundled(db: Session, sub: models.Subscription, s: dict, now: datetime.
 
 
 def attach_bundled(db: Session, t: models.HostedTerminal, s: dict, item: dict, now: datetime.datetime) -> bool:
-    """Links the terminal to the hosting item of the portfolio's subscription. Whether it did: not when the terminal
-    pays for its hosting on a live subscription of its own."""
+    """Legacy: links the terminal to the hosting item of the portfolio's subscription. Whether it did: not when the
+    terminal pays for its hosting on a live subscription of its own."""
     if not sync_hosting(db, t, s, now):
         return False
     if t.stripe_item_id != item["id"]:
@@ -473,7 +450,7 @@ def attach_bundled(db: Session, t: models.HostedTerminal, s: dict, item: dict, n
 
 
 def bundled_hosting(db: Session, license_id: int) -> Optional[Tuple[dict, dict]]:
-    """The license's live portfolio subscription with a hosting item, read from Stripe: (subscription, item)."""
+    """Legacy: the license's live portfolio subscription with a hosting item, read from Stripe: (subscription, item)."""
     if hosting_price() is None:
         return None
     subs = (db.query(models.Subscription)
@@ -493,15 +470,17 @@ def bundled_hosting(db: Session, license_id: int) -> Optional[Tuple[dict, dict]]
 
 
 def link_bundled(db: Session, t: models.HostedTerminal, now: datetime.datetime) -> bool:
-    """A terminal set up after its hosting was paid with the portfolio: links it. Whether it did."""
+    """Legacy: a terminal set up after its hosting was paid with the portfolio: links it. Whether it did."""
     if t.exempt or t.stripe_item_id is not None:
         return False
     found = bundled_hosting(db, t.license_id)
     return found is not None and attach_bundled(db, t, found[0], found[1], now)
 
 
-def hosting_checkout(t: models.HostedTerminal, user: models.User) -> str:
-    """A Checkout for the terminal's hosting; the previous one, if still open, is closed so it is never paid twice."""
+def hosting_checkout(t: models.HostedTerminal, user: models.User, now: datetime.datetime) -> str:
+    """A Checkout for the terminal's hosting; the previous one, if still open, is closed so it is never paid twice.
+    When migrating from a cancelled legacy bundled item still within its paid period, sets trial_end so the separate
+    subscription only starts charging once that period ends."""
     price_id = hosting_price()
     if price_id is None:
         raise PaymentError("A cobrança da hospedagem não está configurada no servidor", 409)
@@ -513,10 +492,13 @@ def hosting_checkout(t: models.HostedTerminal, user: models.User) -> str:
         except stripe.StripeError as e:
             logger.warning(f"Hosted terminal {t.id}: could not expire Checkout {t.stripe_session_id}: {e}")
     data = {"hosted_terminal_id": str(t.id), "license_id": str(t.license_id)}
+    subscription_data: dict = {"metadata": data}
+    if t.stripe_item_id is not None and t.stripe_period_end is not None and t.stripe_period_end > now + MIN_TRIAL:
+        subscription_data["trial_end"] = int(t.stripe_period_end.replace(tzinfo=datetime.timezone.utc).timestamp())
     page = f"{mailer.public_url()}/client/licenses/{t.license_id}"
     params = {
         "mode": "subscription", "line_items": [{"price": price_id, "quantity": 1}],
-        "client_reference_id": f"hosting-{t.id}", "metadata": data, "subscription_data": {"metadata": data},
+        "client_reference_id": f"hosting-{t.id}", "metadata": data, "subscription_data": subscription_data,
         "locale": "pt-BR", "allow_promotion_codes": True,
         "success_url": f"{page}?hospedagem=ok", "cancel_url": page,
     }
@@ -534,7 +516,7 @@ def hosting_checkout(t: models.HostedTerminal, user: models.User) -> str:
 
 
 def _remove_item(t: models.HostedTerminal):
-    """Takes the hosting out of the portfolio's subscription: nothing more is charged for it, nor refunded."""
+    """Legacy: takes the hosting out of the portfolio's subscription: nothing more is charged for it, nor refunded."""
     try:
         _client().v1.subscription_items.delete(t.stripe_item_id, {"proration_behavior": "none"})
     except stripe.InvalidRequestError as e:
@@ -544,34 +526,17 @@ def _remove_item(t: models.HostedTerminal):
 
 
 def _set_bundled_renewal(db: Session, t: models.HostedTerminal, renew: bool, now: datetime.datetime):
-    """An item has no renewal of its own: cancelling removes it (the paid period still runs); resuming puts it back,
-    charged with the portfolio's next renewal, or at once, prorated, when the paid period is over."""
+    """Legacy: a bundled item can only be cancelled (the paid period still runs); resuming is no longer allowed
+    because hosting must be subscribed separately."""
     if not renew:
         _remove_item(t)
         t.stripe_cancel_at_period_end = True
         logger.info(f"Hosted terminal {t.id}: hosting removed from {t.stripe_subscription_id}, runs until {t.stripe_period_end}")
         return
-    try:
-        s = _subscription(t.stripe_subscription_id)
-    except stripe.StripeError as e:
-        raise _unavailable(f"subscription {t.stripe_subscription_id}", e)
-    if s.get("cancel_at_period_end") or s.get("cancel_at"):
-        raise PaymentError("A hospedagem renova junto com o portfólio: retome antes a renovação do portfólio", 409)
-    if hosting_item(s) is None:
-        paid_through = t.stripe_period_end is not None and now < t.stripe_period_end
-        try:
-            _client().v1.subscription_items.create({
-                "subscription": t.stripe_subscription_id, "price": hosting_price(), "quantity": 1,
-                "proration_behavior": "none" if paid_through else "always_invoice"})
-            s = _subscription(t.stripe_subscription_id)
-        except stripe.CardError as e:
-            raise PaymentError(f"O cartão recusou a cobrança: {e.user_message or 'atualize o cartão em Minhas assinaturas'}", 402)
-        except stripe.StripeError as e:
-            raise _unavailable(f"hosting item on {t.stripe_subscription_id}", e)
-    item = hosting_item(s)
-    if item is not None:
-        t.stripe_cancel_at_period_end = False
-        attach_bundled(db, t, s, item, now)
+    raise PaymentError(
+        "A hospedagem agora é uma assinatura separada da Trademetric. Assine a hospedagem à parte: o terminal continua até o fim do período já pago",
+        409,
+    )
 
 
 def set_hosting_renewal(db: Session, t: models.HostedTerminal, renew: bool, now: datetime.datetime):
@@ -586,7 +551,7 @@ def set_hosting_renewal(db: Session, t: models.HostedTerminal, renew: bool, now:
 
 
 def end_hosting(t: models.HostedTerminal):
-    """The hosting was removed: its subscription ends now, so nothing else is charged."""
+    """The hosting was removed: its subscription ends now, so nothing else is charged (legacy bundled items are removed)."""
     if t.stripe_subscription_id is None or t.stripe_status not in RENEWING:
         return
     if t.stripe_item_id is not None:  # Paid with the portfolio, which goes on
@@ -601,9 +566,9 @@ def end_hosting(t: models.HostedTerminal):
 
 
 def sync_hosting(db: Session, t: models.HostedTerminal, s: dict, now: datetime.datetime) -> bool:
-    """Brings the terminal in line with its Stripe subscription. Idempotent, like sync. A terminal that starts
-    running again after stopping for lack of payment gets a new configuration version: the pod restarts it.
-    Whether it did: not for an earlier subscription, nor for a second one while another is live."""
+    """Brings the terminal in line with its Stripe subscription (including legacy bundled items). Idempotent, like sync.
+    A terminal that starts running again after stopping for lack of payment gets a new configuration version: the pod
+    restarts it. Whether it did: not for an earlier subscription, nor for a second one while another is live."""
     if t.stripe_subscription_id not in (None, s["id"]):
         if s.get("status") not in RENEWING:
             return False  # An earlier subscription of this terminal, ended

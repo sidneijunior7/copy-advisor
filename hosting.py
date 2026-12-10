@@ -217,7 +217,8 @@ def billing_out(t: models.HostedTerminal, now: datetime.datetime) -> dict:
     """How the hosting is paid: exempt, or its Stripe subscription."""
     return {"exempt": bool(t.exempt), "paid": paid(t, now), "status": t.stripe_status,
             "renewing": t.stripe_status in ("active", "trialing", "past_due"),
-            "cancel_at_period_end": bool(t.stripe_cancel_at_period_end), "period_end": t.stripe_period_end}
+            "cancel_at_period_end": bool(t.stripe_cancel_at_period_end), "period_end": t.stripe_period_end,
+            "bundled": t.stripe_item_id is not None}
 
 
 def set_exempt(t: models.HostedTerminal, exempt: bool, now: datetime.datetime) -> bool:

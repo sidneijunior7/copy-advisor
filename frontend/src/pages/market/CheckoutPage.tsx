@@ -21,8 +21,7 @@ import { AFTER_VERIFY_KEY } from '../EmailLinks';
 import { CpfStep, DetailsStep, EmailStep, LoginStep, NameStep, PASSWORD_MIN } from './checkout/AccountSteps';
 import CapitalStep from './checkout/CapitalStep';
 import ContractsStep from './checkout/ContractsStep';
-import { cloudBundled, periodWords, planTitle, signedMoney, unitOf } from './checkout/format';
-import HostingStep from './checkout/HostingStep';
+import { periodWords, planTitle, signedMoney, unitOf } from './checkout/format';
 import { OrderBar, OrderSummary } from './checkout/OrderSummary';
 import { CheckoutColumns, CheckoutSkeleton } from './checkout/parts';
 import { PRIVACY_PATH, TERMS_PATH } from '../../components/TermsNotice';
@@ -39,7 +38,6 @@ import {
 type SavedCheckoutState = {
     tierIndex?: number;
     stepIndex?: number; // The old name of tierIndex (it always held the contracts level), read once
-    wantsHosting?: boolean | null;
     email?: string;
     emailExists?: boolean | null;
     name?: string;
@@ -153,7 +151,6 @@ export default function CheckoutPage() {
 
     const [tierIdx, setTierIdx] = useState<number | null>(saved.tierIndex ?? null);
     const [customCapital, setCustomCapital] = useState<number | null>(saved.customCapital ?? null);
-    const [wantsHosting, setWantsHosting] = useState<boolean | null>(saved.wantsHosting ?? null);
     const [email, setEmail] = useState(saved.email ?? '');
     const [emailExists, setEmailExists] = useState<boolean | null>(saved.emailExists ?? null);
     const [name, setName] = useState(saved.name ?? '');
@@ -209,12 +206,12 @@ export default function CheckoutPage() {
 
     useEffect(() => {
         try {
-            const payload: SavedCheckoutState = { tierIndex: tierIdx ?? undefined, wantsHosting, email, emailExists, name, customCapital, startedAsGuest };
+            const payload: SavedCheckoutState = { tierIndex: tierIdx ?? undefined, email, emailExists, name, customCapital, startedAsGuest };
             sessionStorage.setItem(storageKey(slug), JSON.stringify(payload));
         } catch {
             // Storage unavailable
         }
-    }, [slug, tierIdx, wantsHosting, email, emailExists, name, customCapital, startedAsGuest]);
+    }, [slug, tierIdx, email, emailExists, name, customCapital, startedAsGuest]);
 
     const steps = useMemo<SimulationStep[]>(() => {
         if (!listing) return [];
@@ -230,13 +227,12 @@ export default function CheckoutPage() {
     const tier = steps[tierIndex] ?? null;
 
     const promo = urlCode !== '' && listing?.has_promo === true;
-    const hostingOffered = listing != null && listing.hosting_allowed && listing.hosting_room === true;
     const loggedIn = user != null;
     const flowFor = useCallback((exists: boolean | null, authed: boolean) => buildFlow({
-        promo, loggedIn: authed, hosting: hostingOffered, emailExists: exists, compact,
-    }), [promo, hostingOffered, compact]);
+        promo, loggedIn: authed, emailExists: exists, compact,
+    }), [promo, compact]);
     const flow = useMemo(() => flowFor(emailExists, loggedIn), [flowFor, emailExists, loggedIn]);
-    const stages = useMemo(() => buildStages({ promo, startedAsGuest, hosting: hostingOffered }), [promo, startedAsGuest, hostingOffered]);
+    const stages = useMemo(() => buildStages({ promo, startedAsGuest }), [promo, startedAsGuest]);
 
     // A reminder's link names the contracts: it opens on the simulation, over the capital said before or the minimum
     const wanted = params.get('passo') ?? (linkedIdx >= 0 ? 'contracts' : null);
@@ -265,7 +261,7 @@ export default function CheckoutPage() {
 
     const goNext = (from: StepId, nextFlow = flow) => {
         track('checkout_step_complete', {
-            ...base, step: from, stage: stageOf(from, promo), lots: tier?.lots, wants_hosting: wantsHosting,
+            ...base, step: from, stage: stageOf(from, promo), lots: tier?.lots,
         });
         const idx = nextFlow.indexOf(from);
         if (idx >= 0 && idx + 1 < nextFlow.length) goTo(nextFlow[idx + 1]);
@@ -283,9 +279,9 @@ export default function CheckoutPage() {
     };
 
     // The visitor's email and choices, so the simulation can be sent if it stops here. Never blocks the flow
-    const saveLead = (fields: { lots?: number; wants_hosting?: boolean | null; step: StepId }, to = email) => {
+    const saveLead = (fields: { lots?: number; step: StepId }, to = email) => {
         if (loggedIn || promo || !EMAIL.test(to)) return;
-        api.post(`/api/marketplace/${slug}/lead`, { email: to, ...fields, wants_hosting: fields.wants_hosting ?? undefined }).catch(() => undefined);
+        api.post(`/api/marketplace/${slug}/lead`, { email: to, ...fields }).catch(() => undefined);
         if (fields.step === 'email') pixel('Lead', { content_ids: [slug ?? ''], content_type: 'product' });
     };
 
@@ -402,10 +398,10 @@ export default function CheckoutPage() {
         if (!risk) return;
         setBusy(true);
         try {
-            const payload: Record<string, unknown> = { wants_hosting: hostingOffered ? wantsHosting === true : false, risk_ack: true };
+            const payload: Record<string, unknown> = { risk_ack: true };
             if (listing.pay_online && tier.plan_id != null) payload.plan_id = tier.plan_id;
             if (listing.pay_online && tier.per_contract && tier.quantity) payload.quantity = tier.quantity;
-            track('checkout_submit', { ...base, pay_online: listing.pay_online, plan_id: tier.plan_id, lots: tier.lots, wants_hosting: payload.wants_hosting as boolean });
+            track('checkout_submit', { ...base, pay_online: listing.pay_online, plan_id: tier.plan_id, lots: tier.lots });
             const res = await api.post<Subscription>(`/api/marketplace/${listing.slug}/subscribe`, payload);
             sessionStorage.removeItem(storageKey(slug));
             if (res.data.listing.pay_online) {
@@ -447,7 +443,7 @@ export default function CheckoutPage() {
     const editPassword = (v: string) => { setPassword(v); setFieldError(null); };
     const editCpf = (v: string) => { setCpf(v); setFieldError(null); setCpfTaken(false); };
     const unverified = me != null && me.email_enabled && !me.email_verified;
-    const order = { listing, tier, promo, code, wantsHosting, periodLabel, copiers };
+    const order = { listing, tier, promo, code, periodLabel, copiers };
     // What the email will get, in one line: the plan and how it would have gone (its price is in the order beside)
     const preview = (
         <p>
@@ -488,17 +484,12 @@ export default function CheckoutPage() {
                     )}
                     {step === 'contracts' && (
                         <ContractsStep steps={steps} tierIdx={tierIndex} onTier={setTierIdx} simulation={simulation} currency={currency}
-                            capital={capital} hostingPrice={hostingOffered ? listing.hosting_price ?? null : null}
+                            capital={capital}
                             onEditCapital={() => goTo('capital')} onContinue={() => goNext('contracts')} />
                     )}
                     {step === 'email' && (
                         <EmailStep email={email} onEmail={v => { setEmail(v); setFieldError(null); }} error={fe('email')} busy={busy} promo={promo}
                             preview={preview} onSubmit={handleEmail} />
-                    )}
-                    {step === 'hosting' && (
-                        <HostingStep value={wantsHosting} onChange={setWantsHosting} price={listing.hosting_price}
-                            bundled={cloudBundled(tier, listing.hosting_price, listing.pay_online, promo)}
-                            onContinue={() => { saveLead({ wants_hosting: wantsHosting, step: 'hosting' }); goNext('hosting'); }} />
                     )}
                     {step === 'login_password' && (
                         <LoginStep email={email} password={password} onPassword={editPassword} error={fe('password')} busy={busy}
@@ -523,7 +514,7 @@ export default function CheckoutPage() {
                             risk={risk} onRisk={setRisk} busy={busy} onRedeem={() => handleRedeem(code)}
                             onPreferPay={() => navigate(`/assinar/${slug}?passo=capital`)} />
                     ) : (
-                        <PaySummary listing={listing} tier={tier} periodLabel={periodLabel} wantsHosting={wantsHosting}
+                        <PaySummary listing={listing} tier={tier} periodLabel={periodLabel}
                             copiers={copiers} risk={risk} onRisk={setRisk} busy={busy} done={done} onEdit={goTo}
                             onSubscribe={handleSubscribe} onRedeem={handleRedeem} />
                     ))}

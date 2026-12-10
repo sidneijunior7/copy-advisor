@@ -49,7 +49,13 @@ export function HostingBillingBody({ licenseId, billing, price, onChanged }: {
         : billing.status === 'past_due'
             ? { variant: 'destructive' as const, label: 'Cobrança falhou', text: 'A última cobrança não passou. Atualize o cartão: o terminal desliga 2 dias depois do fim do período pago.' }
             : billing.cancel_at_period_end
-                ? { variant: 'warning' as const, label: 'Cancelada', text: `Não renova mais. O terminal roda até ${until ?? 'o fim do período pago'} e depois desliga.` }
+                ? {
+                    variant: 'warning' as const,
+                    label: 'Cancelada',
+                    text: billing.bundled
+                        ? `Não renova mais. O terminal roda até ${until ?? 'o fim do período pago'} e, para continuar, assine a hospedagem à parte com a Trademetric (a primeira cobrança só ocorre depois dessa data).`
+                        : `Não renova mais. O terminal roda até ${until ?? 'o fim do período pago'} e depois desliga.`,
+                }
                 : { variant: 'success' as const, label: 'Ativa', text: `Renova sozinha em ${until ?? 'breve'}, no cartão.` };
 
     return (
@@ -70,9 +76,15 @@ export function HostingBillingBody({ licenseId, billing, price, onChanged }: {
                 )}
                 {billing.status && <Button size="sm" variant="outline" onClick={openBillingPortal}><CreditCard /> Cartão e faturas</Button>}
                 {billing.renewing && billing.cancel_at_period_end && (
-                    <Button size="sm" variant="outline" loading={busy} onClick={() => renewal(true)}>
-                        {!busy && <RotateCcw />} Retomar a renovação
-                    </Button>
+                    billing.bundled ? (
+                        <Button size="sm" loading={busy} onClick={pay}>
+                            {!busy && <CreditCard />} Assinar a hospedagem à parte
+                        </Button>
+                    ) : (
+                        <Button size="sm" variant="outline" loading={busy} onClick={() => renewal(true)}>
+                            {!busy && <RotateCcw />} Retomar a renovação
+                        </Button>
+                    )
                 )}
                 {billing.renewing && !billing.cancel_at_period_end && !confirming && (
                     <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}><X /> Cancelar a hospedagem</Button>

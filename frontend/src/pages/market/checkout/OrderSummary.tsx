@@ -1,17 +1,16 @@
 import type { ReactNode } from 'react';
-import { ChevronDown, Cloud, Lock, Monitor, ShoppingBag, Ticket, Users } from 'lucide-react';
+import { ChevronDown, Lock, ShoppingBag, Ticket, Users } from 'lucide-react';
 import type { PublicListing, SimulationStep } from '../../../api';
-import { formatMoney, hostingPriceLabel } from '../../../lib/money';
+import { formatMoney } from '../../../lib/money';
 import SellerInfo from '../../../components/market/SellerInfo';
 import { cn } from '../../../lib/utils';
-import { CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, initials, planTitle, tierPriceText, perContractDetail } from './format';
+import { initials, planTitle, tierPriceText, perContractDetail } from './format';
 
 export type OrderProps = {
     listing: PublicListing;
     tier: SimulationStep;
     promo: boolean;
     code: string;
-    wantsHosting: boolean | null;
     periodLabel: (days: number) => string;
     copiers: number | null;
 };
@@ -28,14 +27,11 @@ function Line({ icon, label, value, detail, muted }: { icon?: ReactNode; label: 
     );
 }
 
-// What the client is buying, on every step: the portfolio and who runs it, the plan, where it runs and what is
+// What the client is buying, on every step: the portfolio and who runs it, the plan and what is
 // paid today. It updates as the choices change, so no screen asks something without saying what for
-function OrderBody({ listing, tier, promo, code, wantsHosting, periodLabel, copiers }: OrderProps) {
-    const offered = listing.hosting_allowed && listing.hosting_room === true;
-    const cloud = offered && wantsHosting === true;
+function OrderBody({ listing, tier, promo, code, periodLabel, copiers }: OrderProps) {
     const priced = tier.price != null;
-    const bundled = cloud && cloudBundled(tier, listing.hosting_price, listing.pay_online, promo);
-    const total = (tier.price ?? 0) + (bundled && listing.hosting_price ? listing.hosting_price.price : 0);
+    const total = tier.price ?? 0;
     return (
         <div className="space-y-4">
             <div className="flex items-center gap-3">
@@ -56,17 +52,6 @@ function OrderBody({ listing, tier, promo, code, wantsHosting, periodLabel, copi
                     <>
                         <Line label={planTitle(tier)} value={tierPriceText(tier, periodLabel)}
                             detail={`${perContractDetail(tier) ? `${perContractDetail(tier)}. ` : ''}Capital sugerido: ${formatMoney(tier.recommended_capital, tier.currency)}`} />
-                        {offered && wantsHosting == null && <Line muted label="Onde roda" value="a escolher" />}
-                        {offered && wantsHosting != null && (
-                            <Line icon={cloud ? <Cloud className="size-3.5 text-primary" /> : <Monitor className="size-3.5 text-muted-foreground" />}
-                                label={cloud ? 'Nuvem da Trademetric' : 'No meu computador'}
-                                value={cloud ? cloudPrice(listing.hosting_price) : 'Grátis'}
-                                detail={cloud && listing.hosting_price ? (bundled ? CLOUD_BILLED_WITH_PLAN : 'À parte, ao conectar a conta') : undefined} />
-                        )}
-                        {listing.hosting_allowed && !offered && (
-                            <Line icon={<Monitor className="size-3.5 text-muted-foreground" />} label="No meu computador" value="Grátis"
-                                detail="A nuvem está sem vagas agora" />
-                        )}
                     </>
                 )}
             </div>
@@ -82,9 +67,6 @@ function OrderBody({ listing, tier, promo, code, wantsHosting, periodLabel, copi
                         </>
                     ) : (
                         <div className="flex justify-between gap-3 font-bold"><dt>Pago ao trader</dt><dd>{tierPriceText(tier, periodLabel)}</dd></div>
-                    )}
-                    {cloud && !bundled && listing.hosting_price && (
-                        <div className="flex justify-between gap-3 text-muted-foreground"><dt>Nuvem, à parte</dt><dd>{hostingPriceLabel(listing.hosting_price)}</dd></div>
                     )}
                 </dl>
             )}

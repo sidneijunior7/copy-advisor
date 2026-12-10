@@ -271,8 +271,8 @@ export default function ListingPage() {
                         <p className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs">
                             <Cloud className="mt-0.5 size-4 shrink-0 text-primary" />
                             <span>
-                                <strong>Sem instalar nada:</strong> + {hostingPriceLabel(listing.hosting_price)} para rodar na nossa nuvem,
-                                com o computador desligado. Você escolhe na assinatura e paga à parte, quando conectar a conta.
+                                <strong>Sem instalar nada:</strong> + {hostingPriceLabel(listing.hosting_price)} para rodar na nuvem da Trademetric,
+                                com o computador desligado. Serviço opcional da Trademetric, contratado e cobrado à parte depois que você assinar e conectar a conta.
                             </span>
                         </p>
                     )}

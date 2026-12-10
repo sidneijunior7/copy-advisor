@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Cloud, CreditCard, MailCheck, Monitor, Ticket, Users } from 'lucide-react';
+import { ArrowRight, CheckCircle2, CreditCard, MailCheck, Ticket, Users } from 'lucide-react';
 import type { PublicListing, SimulationStep, Subscription } from '../../../api';
 import ResendLinkButton from '../../../components/ResendLinkButton';
 import { Button } from '../../../components/ui/Button';
 import SellerInfo from '../../../components/market/SellerInfo';
 import { Input } from '../../../components/ui/Field';
-import { formatMoney, hostingPriceLabel } from '../../../lib/money';
+import { formatMoney } from '../../../lib/money';
 import { cn } from '../../../lib/utils';
-import { CLOUD_BILLED_APART, CLOUD_BILLED_WITH_PLAN, cloudBundled, cloudPrice, planTitle, tierPriceText, perContractDetail } from './format';
+import { planTitle, tierPriceText, perContractDetail } from './format';
 import { Step, StepCta, StepHeader } from './parts';
 
 const RISK_TEXT = 'Entendo que operar envolve risco de perda, que resultados passados não garantem resultados futuros '
@@ -58,26 +58,22 @@ export type SummaryProps = {
     listing: PublicListing;
     tier: SimulationStep;
     periodLabel: (days: number) => string;
-    wantsHosting: boolean | null;
     copiers: number | null;
     risk: boolean;
     onRisk: (v: boolean) => void;
     busy: boolean;
     done: Subscription | null;
-    onEdit: (step: 'contracts' | 'hosting') => void;
+    onEdit: (step: 'contracts') => void;
     onSubscribe: () => void;
     onRedeem: (code: string) => void;
 };
 
 export function PaySummary(p: SummaryProps) {
-    const { listing, tier, periodLabel, wantsHosting } = p;
+    const { listing, tier, periodLabel } = p;
     const [codeOpen, setCodeOpen] = useState(false);
     const [code, setCode] = useState('');
-    const offered = listing.hosting_allowed && listing.hosting_room === true;
-    const cloud = offered && wantsHosting === true;
     const consult = tier.price == null;
-    const bundled = cloud && cloudBundled(tier, listing.hosting_price, listing.pay_online);
-    const total = (tier.price ?? 0) + (bundled && listing.hosting_price ? listing.hosting_price.price : 0);
+    const total = tier.price ?? 0;
     const ctaText = listing.pay_online ? 'Ir para o pagamento seguro'
         : listing.checkout_url ? 'Continuar para o pagamento do trader' : 'Enviar pedido ao trader';
 
@@ -111,16 +107,6 @@ export function PaySummary(p: SummaryProps) {
                 <Row label="Plano" value={planTitle(tier)}
                     detail={`${perContractDetail(tier) ? `${perContractDetail(tier)}. ` : ''}Capital sugerido: ${formatMoney(tier.recommended_capital, tier.currency)}`}
                     aside={tierPriceText(tier, periodLabel)} onEdit={() => p.onEdit('contracts')} />
-                {offered && wantsHosting != null && (
-                    <Row label="Onde a cópia roda"
-                        value={<span className="flex items-center gap-1.5">{cloud ? <><Cloud className="size-4 text-primary" /> Na nuvem da Trademetric</> : <><Monitor className="size-4 text-muted-foreground" /> No meu computador ou VPS</>}</span>}
-                        detail={cloud ? (listing.hosting_price ? (bundled ? CLOUD_BILLED_WITH_PLAN : CLOUD_BILLED_APART) : 'Sem custo a mais') : 'Você instala o replicador depois de assinar'}
-                        aside={cloud ? cloudPrice(listing.hosting_price) : 'Grátis'} onEdit={() => p.onEdit('hosting')} />
-                )}
-                {listing.hosting_allowed && !offered && (
-                    <Row label="Onde a cópia roda" value="No meu computador ou VPS"
-                        detail="A nuvem está sem vagas agora: você instala no seu computador e pode migrar quando abrir vaga." />
-                )}
                 <div className="py-4"><SellerInfo seller={listing.seller} fallbackName={listing.manager.name} /></div>
             </div>
 
@@ -137,11 +123,6 @@ export function PaySummary(p: SummaryProps) {
                     <div className="flex justify-between gap-3 text-base font-bold">
                         <dt>{listing.checkout_url ? 'Na página de pagamento do trader' : 'Combinado com o trader'}</dt>
                         <dd>{tierPriceText(tier, periodLabel)}</dd>
-                    </div>
-                )}
-                {cloud && !bundled && listing.hosting_price && (
-                    <div className="flex justify-between gap-3 border-t border-border pt-2">
-                        <dt className="text-muted-foreground">Nuvem, à parte</dt><dd>{hostingPriceLabel(listing.hosting_price)}</dd>
                     </div>
                 )}
             </dl>

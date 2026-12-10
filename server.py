@@ -1438,8 +1438,7 @@ def update_my_settings(license_id: int, data: clients.ClientSettings, current_us
 def update_my_hosting(license_id: int, changes: ClientHosting, current_user: models.User = Depends(get_current_user),
                       db: Session = Depends(get_db)):
     """The client hosts its own license: the manager never sees the broker password. With STRIPE_HOSTING_PRICE_ID
-    set, a new terminal only runs once its hosting is paid: with the portfolio, in the checkout, or apart
-    (/hosting/checkout)."""
+    set, a new terminal only runs once its hosting is paid apart (/hosting/checkout); legacy bundled payments are still linked."""
     f = hosting_cipher()
     lic = own_license(license_id, current_user, db)
     account_required(lic)
@@ -1483,14 +1482,15 @@ def open_hosting_checkout(license_id: int, current_user: models.User = Depends(g
     starts the terminal at its next sync."""
     t = my_terminal(license_id, current_user, db)
     if t.exempt: raise HTTPException(status_code=409, detail="A hospedagem desta licença não é cobrada")
-    if t.stripe_status in payments.RENEWING: raise HTTPException(status_code=409, detail="A hospedagem desta licença já está paga")
+    legacy_removed = t.stripe_item_id is not None and t.stripe_cancel_at_period_end
+    if t.stripe_status in payments.RENEWING and not legacy_removed: raise HTTPException(status_code=409, detail="A hospedagem desta licença já está paga")
     if payments.link_bundled(db, t, datetime.datetime.utcnow()):  # Paid with the portfolio: back to the license, paid
         db.commit()
         return {"url": f"{mailer.public_url()}/client/licenses/{license_id}?hospedagem=ok"}
     if t.pod_id is None:  # A terminal that ran before keeps its place in its pod
         no_room(db)
     try:
-        url = payments.hosting_checkout(t, current_user)
+        url = payments.hosting_checkout(t, current_user, datetime.datetime.utcnow())
     except payments.PaymentError as e:
         raise HTTPException(status_code=e.status, detail=str(e))
     db.commit()

@@ -169,6 +169,7 @@ export type HostingBilling = {
     renewing: boolean; // Alive in Stripe
     cancel_at_period_end: boolean;
     period_end: string | null;
+    bundled: boolean;
 };
 
 // The platform's hosting price, from Stripe; null when hosting is not charged
