@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
     Activity,
+    ArrowLeft,
     ArrowRight,
     BarChart3,
     Calendar,
@@ -13,6 +14,7 @@ import {
     Radio,
     RefreshCw,
     ShieldAlert,
+    Store,
     TrendingDown,
     TrendingUp,
 } from 'lucide-react';
@@ -21,9 +23,9 @@ import api, { type ClientDashboardData, type MyLicenses } from '../../api';
 import LineChart from '../../components/charts/LineChart';
 import CopyToggle from '../../components/client/CopyToggle';
 import { HostingOfferList } from '../../components/client/HostingOffer';
-import LeadHome from '../../components/client/LeadHome';
 import { EmailReminder } from '../../components/client/MySubscriptions';
 import NextSteps from '../../components/client/NextSteps';
+import EmptyState from '../../components/EmptyState';
 import KPICard from '../../components/KPICard';
 import PageHeader from '../../components/PageHeader';
 import { Badge } from '../../components/ui/Badge';
@@ -112,8 +114,11 @@ export default function ClientDashboard() {
     if (loading && !data) {
         return (
             <div className="space-y-6">
+                <Link to="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                    <ArrowLeft className="size-4" /> Início
+                </Link>
                 <PageHeader
-                    title="Início"
+                    title="Meus resultados"
                     description="Carregando métricas e desempenho da sua conta..."
                     icon={<Activity />}
                 />
@@ -129,10 +134,13 @@ export default function ClientDashboard() {
     if (failed && !data) {
         return (
             <div className="space-y-6">
-                <PageHeader title="Início" description="Visão geral do assinante" icon={<Activity />} />
+                <Link to="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                    <ArrowLeft className="size-4" /> Início
+                </Link>
+                <PageHeader title="Meus resultados" description="Lucros, curva de evolução, estratégias e controle das suas cópias." icon={<Activity />} />
                 <div className="panel p-8 text-center">
                     <ShieldAlert className="mx-auto mb-3 size-10 text-destructive" />
-                    <h3 className="text-lg font-semibold">Não foi possível carregar o painel</h3>
+                    <h3 className="text-lg font-semibold">Não foi possível carregar os resultados</h3>
                     <p className="mt-1 text-sm text-muted-foreground">Verifique sua conexão ou tente novamente.</p>
                     <Button onClick={refresh} className="mt-4" variant="outline">
                         <RefreshCw className="size-4" /> Tentar novamente
@@ -142,8 +150,28 @@ export default function ClientDashboard() {
         );
     }
 
-    // Lead View: no copy yet, someone who signed up to look around
-    if (data?.is_lead) return <LeadHome highlights={data.lead_highlights} onClaimed={refresh} />;
+    if (data?.is_lead) {
+        return (
+            <div className="space-y-6">
+                <Link to="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                    <ArrowLeft className="size-4" /> Início
+                </Link>
+                <PageHeader
+                    title="Meus resultados"
+                    description="Lucros, curva de evolução, estratégias e controle das suas cópias."
+                    icon={<Activity />}
+                />
+                <div className="panel">
+                    <EmptyState
+                        icon={<TrendingUp />}
+                        title="Você ainda não tem resultados para acompanhar"
+                        description="Assim que contratar e ativar um portfólio, seus lucros e gráficos aparecem aqui."
+                        action={<Link to="/marketplace"><Button><Store /> Contratar um portfólio</Button></Link>}
+                    />
+                </div>
+            </div>
+        );
+    }
 
     const {
         profit_today,
@@ -247,9 +275,12 @@ export default function ClientDashboard() {
     if (activationFocus && mine) {
         return (
             <div className="space-y-6 animate-fade-in">
+                <Link to="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                    <ArrowLeft className="size-4" /> Início
+                </Link>
                 <div className="flex items-start justify-between gap-3 sm:items-center">
                     <div className="min-w-0">
-                        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Início</h1>
+                        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Meus resultados</h1>
                         <p className="text-sm text-muted-foreground">
                             Falta pouco para você começar a copiar no automático.
                         </p>
@@ -303,12 +334,15 @@ export default function ClientDashboard() {
 
     return (
         <div className="space-y-6 sm:space-y-8 animate-fade-in">
+            <Link to="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                <ArrowLeft className="size-4" /> Início
+            </Link>
             {/* Header with Title & Master Controls */}
             <div className="flex flex-wrap items-start justify-between gap-3 sm:items-center">
                 <div className="min-w-0">
-                    <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Início</h1>
+                    <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Meus resultados</h1>
                     <p className="text-sm text-muted-foreground">
-                        Acompanhe seus lucros em tempo real e controle suas cópias com segurança.
+                        Lucros, curva de evolução, estratégias e controle das suas cópias.
                     </p>
                 </div>
 

@@ -34,6 +34,7 @@ import Subscriptions from './pages/manager/Subscriptions';
 import ManagerEducation from './pages/manager/Education';
 
 // Client Pages
+import ClientHome from './pages/client/ClientHome';
 import ClientDashboard from './pages/client/ClientDashboard';
 import MyLicenses from './pages/client/MyLicenses';
 import LicenseDetail from './pages/client/LicenseDetail';
@@ -134,7 +135,8 @@ function App() {
             {/* Client Routes */}
             <Route element={<ProtectedRoute allowedRoles={['CLIENT']} />}>
               <Route path="/client" element={<AppLayout />}>
-                <Route index element={<ClientDashboard />} />
+                <Route index element={<ClientHome />} />
+                <Route path="results" element={<ClientDashboard />} />
                 <Route path="licenses" element={<MyLicenses />} />
                 <Route path="licenses/:id" element={<LicenseDetail />} />
                 <Route path="subscriptions" element={<MySubscriptionsPage />} />
