@@ -237,7 +237,9 @@ def active_plans(listing: models.Listing) -> List[models.ListingPlan]:
 
 def pay_online(listing: models.Listing) -> bool:
     """Paid in Stripe, approved by the payment (payments.enabled, without importing it: it imports this module)."""
-    return bool(active_plans(listing)) and bool(os.getenv("STRIPE_SECRET_KEY"))
+    owner = listing.portfolio.owner if listing.portfolio else None
+    manager_ready = bool(owner and owner.stripe_secret_key_enc and owner.stripe_webhook_secret_enc)
+    return bool(active_plans(listing)) and (manager_ready or bool(os.getenv("STRIPE_SECRET_KEY")))
 
 
 def quantity_for(plan: Optional[models.ListingPlan], quantity: Optional[int]) -> int:

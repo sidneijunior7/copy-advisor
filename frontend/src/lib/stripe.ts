@@ -33,3 +33,13 @@ export async function openBillingPortal() {
         toast.error(apiError(e, 'Não foi possível abrir a página de pagamentos.'));
     }
 }
+
+export async function openSubscriptionPortal(subscriptionId: number) {
+    try {
+        const res = await api.post<{ url: string }>(`/me/subscriptions/${subscriptionId}/portal`);
+        window.location.assign(res.data.url);
+    } catch (e) {
+        console.error(e);
+        toast.error(apiError(e, 'Não foi possível abrir a página de pagamentos.'));
+    }
+}

@@ -4,6 +4,7 @@ import datetime
 import json
 import logging
 import re
+import secrets
 import time
 import urllib.error
 import urllib.request
@@ -1998,6 +1999,83 @@ def update_seller(data: marketplace.SellerIn, current_user: models.User = Depend
         mailer.send_credential_to_check(admins, current_user)
     return my_account(current_user)
 
+STRIPE_KEY_RE = re.compile(r"^(sk|rk)_(test|live)_[A-Za-z0-9]+$")
+STRIPE_WEBHOOK_RE = re.compile(r"^whsec_[A-Za-z0-9]+$")
+
+class ManagerStripeIn(BaseModel):
+    secret_key: Optional[str] = Field(default=None, max_length=255)
+    webhook_secret: Optional[str] = Field(default=None, max_length=255)
+
+def manager_stripe_out(user: models.User) -> dict:
+    return {
+        "configured": payments.manager_configured(user),
+        "has_secret_key": bool(user.stripe_secret_key_enc),
+        "has_webhook_secret": bool(user.stripe_webhook_secret_enc),
+        "key_hint": user.stripe_key_hint,
+        "webhook_hint": user.stripe_webhook_hint,
+        "webhook_url": f"{mailer.public_url()}/api/stripe/webhook/{user.stripe_webhook_token}" if user.stripe_webhook_token else None,
+        "updated_at": user.stripe_updated_at,
+        "encryption_ready": hosting.cipher() is not None,
+    }
+
+@app.get("/me/stripe")
+def get_manager_stripe(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The manager's own Stripe credentials (masked hints) and dedicated webhook URL."""
+    if current_user.role != "MANAGER": raise HTTPException(status_code=403)
+    if not current_user.stripe_webhook_token:
+        current_user.stripe_webhook_token = secrets.token_urlsafe(24)
+        db.commit()
+    return manager_stripe_out(current_user)
+
+@app.put("/me/stripe")
+def update_manager_stripe(data: ManagerStripeIn, current_user: models.User = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    """Saves the manager's Stripe secret key and/or webhook secret encrypted with HOSTING_SECRET."""
+    if current_user.role != "MANAGER": raise HTTPException(status_code=403)
+    f = hosting.cipher()
+    if f is None:
+        raise HTTPException(status_code=503, detail="Criptografia não configurada no servidor (HOSTING_SECRET)")
+    sk = (data.secret_key or "").strip() or None
+    wh = (data.webhook_secret or "").strip() or None
+    if sk is None and wh is None and not (current_user.stripe_secret_key_enc or current_user.stripe_webhook_secret_enc):
+        raise HTTPException(status_code=422, detail="Informe a chave secreta ou o segredo do webhook da Stripe")
+    if sk is not None:
+        if not STRIPE_KEY_RE.match(sk):
+            raise HTTPException(status_code=422, detail="A chave deve começar com sk_live_, sk_test_, rk_live_ ou rk_test_")
+        try:
+            payments.verify_api_key(sk)
+        except payments.PaymentError as e:
+            raise HTTPException(status_code=e.status, detail=str(e))
+    if wh is not None and not STRIPE_WEBHOOK_RE.match(wh):
+        raise HTTPException(status_code=422, detail="O segredo do webhook deve começar com whsec_")
+    if not current_user.stripe_webhook_token:
+        current_user.stripe_webhook_token = secrets.token_urlsafe(24)
+    if sk is not None:
+        current_user.stripe_secret_key_enc = hosting.encrypt(f, sk)
+        current_user.stripe_key_hint = payments.mask_secret(sk)
+    if wh is not None:
+        current_user.stripe_webhook_secret_enc = hosting.encrypt(f, wh)
+        current_user.stripe_webhook_hint = payments.mask_secret(wh)
+    current_user.stripe_updated_at = datetime.datetime.utcnow()
+    db.commit()
+    marketplace.clear_cache()
+    logger.info(f"Manager {current_user.id} updated Stripe credentials")
+    return manager_stripe_out(current_user)
+
+@app.delete("/me/stripe")
+def delete_manager_stripe(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Clears the manager's saved Stripe credentials."""
+    if current_user.role != "MANAGER": raise HTTPException(status_code=403)
+    current_user.stripe_secret_key_enc = None
+    current_user.stripe_webhook_secret_enc = None
+    current_user.stripe_key_hint = None
+    current_user.stripe_webhook_hint = None
+    current_user.stripe_updated_at = None
+    db.commit()
+    marketplace.clear_cache()
+    logger.info(f"Manager {current_user.id} removed Stripe credentials")
+    return manager_stripe_out(current_user)
+
 @app.get("/admin/credentials")
 def list_credentials(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     """The traders' analyst credentials, the ones to check first, with what the admin needs to find them on APIMEC's
@@ -2333,12 +2411,26 @@ def open_billing_portal(current_user: models.User = Depends(get_current_user)):
     except payments.PaymentError as e:
         raise HTTPException(status_code=e.status, detail=str(e))
 
+@app.post("/me/subscriptions/{subscription_id}/portal")
+def open_subscription_portal(subscription_id: int, current_user: models.User = Depends(get_current_user),
+                             db: Session = Depends(get_db)):
+    """Stripe's billing portal for a specific subscription (points to the trader's or platform's Stripe)."""
+    client_only(current_user)
+    sub = db.get(models.Subscription, subscription_id)
+    if sub is None or sub.client_user_id != current_user.id: raise HTTPException(status_code=404)
+    if sub.stripe_subscription_id is None or not payments.subscription_enabled(sub, db):
+        raise HTTPException(status_code=409, detail="Esta assinatura não está ativa na Stripe")
+    try:
+        return {"url": payments.subscription_portal(db, sub)}
+    except payments.PaymentError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
 def paid_subscription(subscription_id: int, user: models.User, db: Session) -> models.Subscription:
     """The client's own subscription paid in Stripe and still alive there."""
     client_only(user)
     sub = db.get(models.Subscription, subscription_id)
     if sub is None or sub.client_user_id != user.id: raise HTTPException(status_code=404)
-    if not payments.enabled() or sub.stripe_subscription_id is None or sub.stripe_status not in payments.RENEWING:
+    if sub.stripe_subscription_id is None or not payments.subscription_enabled(sub, db) or sub.stripe_status not in payments.RENEWING:
         raise HTTPException(status_code=409, detail="Esta assinatura não está ativa na Stripe")
     return sub
 
@@ -2386,6 +2478,15 @@ def set_my_renewal(subscription_id: int, data: RenewalChange, current_user: mode
 async def raw_body(request: Request) -> bytes:
     return await request.body()  # The signature covers the exact bytes Stripe sent
 
+def _finish_webhook_event(sub: Optional[models.Subscription], approved: bool, db: Session):
+    db.commit()
+    if sub is not None and sub.license_id is not None:
+        notify_hub()
+    if approved:
+        mailer.send_decision(sub)
+        if sub.listing.portfolio and sub.listing.portfolio.owner:
+            mailer.send_sale(sub.listing.portfolio.owner, sub)
+
 @app.post("/api/stripe/webhook")
 def stripe_webhook(request: Request, payload: bytes = Depends(raw_body), db: Session = Depends(get_db)):
     """Stripe's events (payments.handle). An error answers 5xx, and Stripe sends the event again later."""
@@ -2395,13 +2496,31 @@ def stripe_webhook(request: Request, payload: bytes = Depends(raw_body), db: Ses
         sub, approved = payments.handle(db, payload, request.headers.get("stripe-signature", ""), datetime.datetime.utcnow())
     except payments.stripe.SignatureVerificationError:
         raise HTTPException(status_code=400, detail="Bad signature")
-    db.commit()
-    if sub is not None and sub.license_id is not None:
-        notify_hub()
-    if approved:
-        mailer.send_decision(sub)
-        if sub.listing.portfolio and sub.listing.portfolio.owner:
-            mailer.send_sale(sub.listing.portfolio.owner, sub)
+    _finish_webhook_event(sub, approved, db)
+    return {"ok": True}
+
+@app.post("/api/stripe/webhook/{webhook_token}")
+def manager_stripe_webhook(webhook_token: str, request: Request, payload: bytes = Depends(raw_body),
+                           db: Session = Depends(get_db)):
+    """Stripe events for a manager's own Stripe account, verified with that manager's webhook secret."""
+    manager = db.query(models.User).filter(models.User.stripe_webhook_token == webhook_token,
+                                           models.User.role == "MANAGER").first()
+    if manager is None:
+        raise HTTPException(status_code=404)
+    if not payments.manager_configured(manager) or hosting.cipher() is None:
+        raise HTTPException(status_code=503, detail="Stripe not configured")
+    try:
+        sk = payments._decrypt(manager.stripe_secret_key_enc)
+        wh = payments._decrypt(manager.stripe_webhook_secret_enc)
+    except payments.PaymentError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    try:
+        sub, approved = payments.handle(db, payload, request.headers.get("stripe-signature", ""),
+                                        datetime.datetime.utcnow(), webhook_secret=wh,
+                                        client=payments._client_for_key(sk), owner_user_id=manager.id)
+    except payments.stripe.SignatureVerificationError:
+        raise HTTPException(status_code=400, detail="Bad signature")
+    _finish_webhook_event(sub, approved, db)
     return {"ok": True}
 
 @app.get("/me/subscriptions")
@@ -2436,7 +2555,7 @@ def approve_subscription(subscription_id: int, decision: marketplace.Decision,
     """Creates the license for the client's account (or extends it), already linked to the client."""
     sub = managed_subscription(subscription_id, current_user, db)
     lic = marketplace.approve(db, sub, decision, datetime.datetime.utcnow())
-    payments.expire_checkout(sub)  # Approved by hand: its Stripe Checkout must not charge it too
+    payments.expire_checkout(sub, db=db)  # Approved by hand: its Stripe Checkout must not charge it too
     db.commit()
     logger.info(f"Subscription {sub.id} approved by manager {current_user.id}: license {lic.id} until {lic.expires_at}")
     notify_hub()
@@ -2449,7 +2568,7 @@ def reject_subscription(subscription_id: int, decision: marketplace.Decision,
     sub = managed_subscription(subscription_id, current_user, db)
     sub.status, sub.decided_at = "rejected", datetime.datetime.utcnow()
     sub.decision_note = (decision.note or "").strip() or None
-    payments.expire_checkout(sub)
+    payments.expire_checkout(sub, db=db)
     db.commit()
     mailer.send_decision(sub)
     return marketplace.subscription_out(sub, for_manager=True)
@@ -2462,7 +2581,7 @@ def cancel_my_subscription(subscription_id: int, current_user: models.User = Dep
     if sub is None or sub.client_user_id != current_user.id: raise HTTPException(status_code=404)
     if sub.status != "pending": raise HTTPException(status_code=409, detail="Este pedido já foi respondido")
     sub.status, sub.decided_at = "cancelled", datetime.datetime.utcnow()
-    payments.expire_checkout(sub)
+    payments.expire_checkout(sub, db=db)
     db.commit()
     return marketplace.subscription_out(sub, for_manager=False)
 

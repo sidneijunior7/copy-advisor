@@ -132,7 +132,7 @@ export default function ListingForm({ portfolioId, portfolioName, listing, onSav
             <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Planos pagos pela Stripe</legend>
                 <p className="text-xs text-muted-foreground">
-                    Cada plano é o price ID de um preço recorrente (price_...) e o limite de lotes que ele compra, por estratégia do portfólio. O cliente escolhe o plano, paga no cartão,
+                    Cada plano é o price ID de um preço recorrente (price_...) da conta configurada em &quot;Pagamentos (Stripe)&quot; na página Vitrine e o limite de lotes que ele compra, por estratégia do portfólio. O cliente escolhe o plano, paga no cartão,
                     a licença sai sozinha e renova a cada cobrança. Valor, moeda e período vêm da Stripe; o nome, do apelido do preço.
                     Marque &quot;Preço por unidade do portfólio&quot; para vender o portfólio inteiro como unidade: 1× copia o lote da sua conta
                     Master vezes o fator de cada estratégia no portfólio, 2× o dobro, e assim por diante (até 100×). O cliente aumenta na hora e reduz a partir da renovação

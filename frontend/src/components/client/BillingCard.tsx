@@ -7,7 +7,7 @@ import PlanPicker from '../PlanPicker';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { formatMoney, periodLabel } from '../../lib/money';
-import { openBillingPortal } from '../../lib/stripe';
+import { openSubscriptionPortal } from '../../lib/stripe';
 import { apiError, formatDate } from '../../lib/utils';
 
 export type BillingFocus = 'upgrade' | 'cancel';
@@ -120,7 +120,7 @@ export default function BillingCard({ billing, onChanged, title = 'Assinatura', 
                             <X /> Cancelar assinatura
                         </Button>
                     )}
-                    <Button variant="outline" onClick={openBillingPortal}><CreditCard /> Cartão e faturas</Button>
+                    <Button variant="outline" onClick={() => openSubscriptionPortal(billing.subscription_id)}><CreditCard /> Cartão e faturas</Button>
                 </div>
                 {pastDue && canChange && (
                     <p className="text-xs text-muted-foreground">Para aumentar o plano, atualize antes o cartão em "Cartão e faturas".</p>

@@ -155,6 +155,8 @@ def close(db: Session, user: models.User, now: datetime.datetime) -> dict:
     user.closed_identity = json.dumps({"email": user.email, "name": user.name, "cpf": user.cpf}, ensure_ascii=False)
     user.email, user.name, user.cpf = f"encerrada-{user.id}@conta.invalid", None, None
     user.password_hash, user.password_changed_at = None, now
+    user.stripe_secret_key_enc = user.stripe_webhook_secret_enc = None
+    user.stripe_key_hint = user.stripe_webhook_hint = None
     user.broker = user.broker_other = user.advisor = None
     user.phone = user.whatsapp_opt_in_at = user.signup_origin = None
     user.advisor_unknown = False

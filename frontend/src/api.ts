@@ -625,6 +625,17 @@ export type Subscription = {
     client?: { name: string | null; email: string }; // Only for the manager
 };
 
+export type ManagerStripe = {
+    configured: boolean;
+    has_secret_key: boolean;
+    has_webhook_secret: boolean;
+    key_hint: string | null;
+    webhook_hint: string | null;
+    webhook_url: string | null;
+    updated_at: string | null;
+    encryption_ready: boolean;
+};
+
 export type AdminListing = Listing & { manager: string | null };
 
 // A listing's launch code (promos.py): whoever has it gets the portfolio free for free_days, once

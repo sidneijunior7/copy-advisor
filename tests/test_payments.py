@@ -35,10 +35,11 @@ class FakeStripe:
     def __init__(self):
         self.prices = {"price_avulso": {**monthly(500), "recurring": None}}
         self.sessions, self.subscriptions, self.expired = {}, {}, []
+        self.updates, self.cancelled, self.item_changes = [], [], []
         self.decline = False  # The card refuses the next charge
         ns = SimpleNamespace
         self.v1 = ns(
-            prices=ns(retrieve=self._price),
+            prices=ns(retrieve=self._price, list=lambda _=None: ns(data=[])),
             checkout=ns(sessions=ns(create=self._create, retrieve=lambda i: ns(status=self.sessions[i]["status"]),
                                     expire=self._expire)),
             subscriptions=ns(retrieve=lambda i: self._dict(self.subscriptions[i]), update=self._update,
@@ -104,14 +105,14 @@ class FakeStripe:
 
 
 
-    def pay(self, sid, status="active", period_days=30):
+    def pay(self, sid, status="active", period_days=30, customer="cus_1"):
         """What Stripe does when the client pays a Checkout: a subscription with the Checkout's metadata."""
         params = self.sessions[sid]["params"]
         now = int(time.time())
         trial_end = params["subscription_data"].get("trial_end")
         sub_id = f"sub_{uuid.uuid4().hex[:14]}"  # Unique, as Stripe's: the test database outlives each FakeStripe
         self.subscriptions[sub_id] = {
-            "id": sub_id, "customer": "cus_1", "status": "trialing" if trial_end else status, "trial_end": trial_end,
+            "id": sub_id, "customer": customer, "status": "trialing" if trial_end else status, "trial_end": trial_end,
             "cancel_at_period_end": False, "metadata": params["subscription_data"]["metadata"],
             "items": {"data": [{"id": f"si_{sub_id}_{n}", "price": {"id": line["price"]}, "quantity": line["quantity"],
                                 "current_period_end": trial_end or now + period_days * DAY}
@@ -787,3 +788,133 @@ def test_a_client_of_the_old_plans_moves_to_the_price_per_contract(client, fake)
     assert params["items"][0]["price"] == price and params["items"][0]["quantity"] == 4
     after = mine(client, cli, lic["id"])
     assert after["max_lots"] == 4 and after["billing"]["plan"]["id"] == new["id"] and copy_scale(lic["id"]) == 4
+
+
+def test_manager_stripe_config_save_validate_and_delete(client, monkeypatch):
+    monkeypatch.setenv("HOSTING_SECRET", Fernet.generate_key().decode())
+    mgr_fake = FakeStripe()
+
+    def fake_for_key(key):
+        if key == "sk_test_badkey9999":
+            raise stripe.AuthenticationError("Invalid API Key", None, None)
+        return mgr_fake
+
+    monkeypatch.setattr(payments, "_client_for_key", fake_for_key)
+    _, mgr = make_manager()
+
+    r = client.get("/me/stripe", headers=mgr)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["configured"] is False and body["encryption_ready"] is True
+    assert "/api/stripe/webhook/" in body["webhook_url"]
+
+    assert client.put("/me/stripe", headers=mgr, json={"secret_key": "not_a_key"}).status_code == 422
+    assert client.put("/me/stripe", headers=mgr, json={"webhook_secret": "not_whsec"}).status_code == 422
+    assert client.put("/me/stripe", headers=mgr, json={"secret_key": "sk_test_badkey9999"}).status_code == 422
+
+    r = client.put("/me/stripe", headers=mgr, json={"secret_key": "sk_test_mgr1234", "webhook_secret": "whsec_mgr5678"})
+    assert r.status_code == 200
+    saved = r.json()
+    assert saved["configured"] is True
+    assert saved["key_hint"] == "sk_test_••••1234"
+    assert saved["webhook_hint"] == "whsec_••••5678"
+    assert "sk_test_mgr1234" not in r.text and "whsec_mgr5678" not in r.text
+
+    r = client.delete("/me/stripe", headers=mgr)
+    assert r.status_code == 200
+    assert r.json()["configured"] is False and r.json()["key_hint"] is None and r.json()["webhook_hint"] is None
+
+
+def test_manager_stripe_full_flow_isolated_from_platform(client, fake, monkeypatch):
+    monkeypatch.setenv("HOSTING_SECRET", Fernet.generate_key().decode())
+    mgr_fake = FakeStripe()
+    mgr_secret = "sk_test_mgrlive1111"
+    mgr_whsec = "whsec_mgrsecret2222"
+    clients_by_key = {mgr_secret: mgr_fake}
+    monkeypatch.setattr(payments, "_client_for_key", lambda k: clients_by_key[k])
+
+    p1 = f"price_{uuid.uuid4().hex[:10]}m1"
+    p2 = f"price_{uuid.uuid4().hex[:10]}m2"
+    mgr_fake.prices[p1], mgr_fake.prices[p2] = monthly(9900, "2 contratos"), monthly(19900, "5 contratos")
+
+    manager_id, mgr = make_manager()
+    _, other_mgr = make_manager()
+    portfolio_id, _ = make_portfolio(manager_id, with_strategy=True)
+    assert client.put("/me/profile", headers=mgr, json={"name": "Trader Próprio"}).status_code == 200
+    verified_seller(client, mgr)
+
+    assert client.put("/me/stripe", headers=mgr, json={"secret_key": mgr_secret, "webhook_secret": mgr_whsec}).status_code == 200
+    webhook_token = client.get("/me/stripe", headers=mgr).json()["webhook_url"].rsplit("/", 1)[1]
+    assert client.put("/me/stripe", headers=other_mgr, json={"secret_key": mgr_secret, "webhook_secret": "whsec_other9999"}).status_code == 200
+    other_token = client.get("/me/stripe", headers=other_mgr).json()["webhook_url"].rsplit("/", 1)[1]
+
+    r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr,
+                   json={**LISTING, "title": f"Trader Stripe {uuid.uuid4().hex[:6]}", "price": 1, "default_days": 7,
+                         "plans": [{"stripe_price_id": p1, "max_lots": 2}, {"stripe_price_id": p2, "max_lots": 5}]})
+    assert r.status_code == 200, r.text
+    listing = r.json()
+    assert listing["pay_online"] is True
+    assert client.post(f"/portfolios/{portfolio_id}/listing/publish", headers=mgr).status_code == 200
+
+    # Client already has a platform customer_id: manager checkout must NOT send cus_platform to manager's Stripe
+    cli, email = client_headers(client)
+    db = database.SessionLocal()
+    try:
+        u = db.query(models.User).filter(models.User.email == email).one()
+        u.stripe_customer_id = "cus_platform"
+        db.commit()
+    finally:
+        db.close()
+
+    sub = client.post(f"/api/marketplace/{listing['slug']}/subscribe", headers=cli,
+                      json={"risk_ack": True, "plan_id": listing["plans"][0]["id"]}).json()
+    platform_sessions_before = len(fake.sessions)
+    r = client.post(f"/me/subscriptions/{sub['id']}/checkout", headers=cli)
+    assert r.status_code == 200
+    assert len(fake.sessions) == platform_sessions_before
+    sid = r.json()["url"].rsplit("/", 1)[1]
+    assert mgr_fake.sessions[sid]["params"].get("customer") is None
+    assert mgr_fake.sessions[sid]["params"]["customer_email"] == email
+
+    # Wrong signature -> 400; another manager's webhook cannot touch this subscription
+    event = mgr_fake.pay(sid, customer="cus_mgr")
+    body = json.dumps(event)
+    bad_sig = stripe.WebhookSignature.generate_signature_header(body, "whsec_wrong")
+    assert client.post(f"/api/stripe/webhook/{webhook_token}", content=body,
+                       headers={"stripe-signature": bad_sig, "content-type": "application/json"}).status_code == 400
+    other_sig = stripe.WebhookSignature.generate_signature_header(body, "whsec_other9999")
+    assert client.post(f"/api/stripe/webhook/{other_token}", content=body,
+                       headers={"stripe-signature": other_sig, "content-type": "application/json"}).status_code == 200
+    assert client.get("/me/licenses", headers=cli).json()["licenses"] == []
+
+    # Manager's valid webhook approves it without overwriting user.stripe_customer_id
+    mgr_sig = stripe.WebhookSignature.generate_signature_header(body, mgr_whsec)
+    assert client.post(f"/api/stripe/webhook/{webhook_token}", content=body,
+                       headers={"stripe-signature": mgr_sig, "content-type": "application/json"}).status_code == 200
+    [lic] = client.get("/me/licenses", headers=cli).json()["licenses"]
+    assert lic["valid"] and lic["max_lots"] == 2
+
+    db = database.SessionLocal()
+    try:
+        u = db.query(models.User).filter(models.User.email == email).one()
+        s_row = db.get(models.Subscription, sub["id"])
+        assert u.stripe_customer_id == "cus_platform"
+        assert s_row.stripe_customer_id == "cus_mgr" and s_row.stripe_owner_user_id == manager_id
+    finally:
+        db.close()
+
+    # Plan change, renewal toggle and portal all hit mgr_fake (not platform fake)
+    sub_id = lic["billing"]["subscription_id"]
+    assert client.post(f"/me/subscriptions/{sub_id}/plan", headers=cli,
+                       json={"plan_id": listing["plans"][1]["id"]}).status_code == 200
+    assert len(mgr_fake.updates) == 1 and len(fake.updates) == 0
+    assert client.post(f"/me/subscriptions/{sub_id}/renewal", headers=cli, json={"renew": False}).status_code == 200
+    assert len(mgr_fake.updates) == 2 and len(fake.updates) == 0
+    portal_res = client.post(f"/me/subscriptions/{sub_id}/portal", headers=cli)
+    assert portal_res.status_code == 200 and portal_res.json()["url"] == "https://billing.stripe.test/cus_mgr"
+
+    # Second checkout for the same manager reuses cus_mgr
+    sub2 = client.post(f"/api/marketplace/{listing['slug']}/subscribe", headers=cli,
+                       json={"risk_ack": True, "plan_id": listing["plans"][0]["id"], "mt5_login": 998877}).json()
+    sid2 = client.post(f"/me/subscriptions/{sub2['id']}/checkout", headers=cli).json()["url"].rsplit("/", 1)[1]
+    assert mgr_fake.sessions[sid2]["params"]["customer"] == "cus_mgr"

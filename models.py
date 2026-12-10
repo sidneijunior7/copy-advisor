@@ -65,6 +65,13 @@ class User(Base):
     whatsapp_opt_in_at = Column(DateTime, nullable=True)
     funnel_stopped_at = Column(DateTime, nullable=True)
     signup_origin = Column(Text, nullable=True)  # JSON: the campaign that brought the client to the sign-up (funnel.clean_origin)
+    # Manager's own Stripe credentials (payments.py), encrypted with HOSTING_SECRET so each trader receives directly
+    stripe_secret_key_enc = Column(Text, nullable=True)
+    stripe_webhook_secret_enc = Column(Text, nullable=True)
+    stripe_webhook_token = Column(String(64), unique=True, nullable=True)
+    stripe_key_hint = Column(String(32), nullable=True)
+    stripe_webhook_hint = Column(String(32), nullable=True)
+    stripe_updated_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
     strategies = relationship("Strategy", back_populates="owner")
@@ -228,6 +235,8 @@ class Subscription(Base):
     quantity = Column(Integer, nullable=False, default=1) # Units of a per-contract plan; 1 otherwise
     # A smaller quantity already set in Stripe, charged from the next renewal: the license keeps quantity until then
     pending_quantity = Column(Integer, nullable=True)
+    stripe_customer_id = Column(String(64), nullable=True)  # Client's cus_... on the Stripe account that owns this sub
+    stripe_owner_user_id = Column(Integer, nullable=True)  # NULL: platform's Stripe; manager user.id: manager's Stripe
 
     listing = relationship("Listing")
     plan = relationship("ListingPlan")

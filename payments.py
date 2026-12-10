@@ -26,6 +26,7 @@ import os
 import time
 from typing import List, Optional, Tuple
 
+from cryptography.fernet import InvalidToken
 import stripe
 from sqlalchemy.orm import Session
 
@@ -60,6 +61,72 @@ def _client() -> stripe.StripeClient:
     return stripe.StripeClient(os.environ["STRIPE_SECRET_KEY"])
 
 
+def _client_for_key(api_key: str) -> stripe.StripeClient:
+    return stripe.StripeClient(api_key)
+
+
+def mask_secret(value: str) -> str:
+    """Keeps the Stripe prefix up to the second underscore (e.g. sk_live_, whsec_) and the last 4 chars."""
+    parts = value.split("_", 2)
+    prefix = f"{parts[0]}_{parts[1]}_" if len(parts) == 3 else (f"{parts[0]}_" if len(parts) == 2 else "")
+    return f"{prefix}••••{value[-4:]}"
+
+
+def _decrypt(enc: Optional[str]) -> Optional[str]:
+    if not enc:
+        return None
+    f = hosting.cipher()
+    if f is None:
+        raise PaymentError("Criptografia não configurada no servidor", 503)
+    try:
+        return f.decrypt(enc.encode()).decode()
+    except InvalidToken:
+        raise PaymentError("Credenciais da Stripe ilegíveis: salve novamente na Vitrine", 503)
+
+
+def verify_api_key(secret_key: str):
+    try:
+        _client_for_key(secret_key).v1.prices.list({"limit": 1})
+    except (stripe.AuthenticationError, stripe.PermissionError):
+        raise PaymentError(
+            "A chave da Stripe foi recusada. Confira se copiou corretamente e se ela tem permissão em preços, checkout e assinaturas",
+            422,
+        )
+    except stripe.StripeError as e:
+        raise _unavailable("verify key", e)
+
+
+def manager_configured(user: Optional[models.User]) -> bool:
+    return bool(user and user.stripe_secret_key_enc and user.stripe_webhook_secret_enc)
+
+
+def _client_for_listing(listing: models.Listing) -> Tuple[stripe.StripeClient, Optional[int]]:
+    owner = listing.portfolio.owner if listing.portfolio else None
+    if owner is not None and owner.stripe_secret_key_enc:
+        return _client_for_key(_decrypt(owner.stripe_secret_key_enc)), owner.id
+    if enabled():
+        return _client(), None
+    raise PaymentError("Configure sua chave da Stripe na Vitrine antes de adicionar planos", 409)
+
+
+def _client_for_sub(sub: models.Subscription, db: Optional[Session] = None) -> stripe.StripeClient:
+    if sub.stripe_owner_user_id is None:
+        return _client()
+    owner = sub.listing.portfolio.owner if sub.listing and sub.listing.portfolio else None
+    if owner is None or owner.id != sub.stripe_owner_user_id:
+        owner = db.get(models.User, sub.stripe_owner_user_id) if db is not None else None
+    if owner is None or not owner.stripe_secret_key_enc:
+        raise PaymentError("A conta Stripe do trader não está mais configurada", 409)
+    return _client_for_key(_decrypt(owner.stripe_secret_key_enc))
+
+
+def subscription_enabled(sub: models.Subscription, db: Session) -> bool:
+    if sub.stripe_owner_user_id is None:
+        return enabled()
+    owner = db.get(models.User, sub.stripe_owner_user_id)
+    return bool(owner and owner.stripe_secret_key_enc and hosting.cipher() is not None)
+
+
 def _utc(ts: Optional[int]) -> Optional[datetime.datetime]:
     return None if ts is None else datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).replace(tzinfo=None)
 
@@ -71,10 +138,10 @@ def _unavailable(what: str, e: Exception) -> PaymentError:
 
 # --- Plans ---
 
-def price_terms(price_id: str) -> dict:
+def price_terms(price_id: str, client: Optional[stripe.StripeClient] = None) -> dict:
     """What the plan shows comes from the Stripe price, so the page and the charge never disagree."""
     try:
-        price = _client().v1.prices.retrieve(price_id).to_dict()
+        price = (client or _client()).v1.prices.retrieve(price_id).to_dict()
     except stripe.InvalidRequestError:
         raise PaymentError(f"O preço {price_id} não existe na Stripe", 422)
     except stripe.StripeError as e:
@@ -104,13 +171,12 @@ def save_plans(db: Session, listing: models.Listing, plans: List["marketplace.Pl
         raise PaymentError("O mesmo preço aparece em dois planos", 422)
     if len(plans) > 1 and any(p.per_contract for p in plans):
         raise PaymentError("O plano por unidade do portfólio precisa ser o único do anúncio", 422)
-    if plans and not enabled():
-        raise PaymentError("O pagamento pela Stripe ainda não foi configurado no servidor", 409)
+    client = _client_for_listing(listing)[0] if plans else None
     taken = ids and (db.query(models.ListingPlan.stripe_price_id)  # The listing is flushed: it has its id
                      .filter(models.ListingPlan.stripe_price_id.in_(ids), models.ListingPlan.listing_id != listing.id).first())
     if taken:
         raise PaymentError(f"O preço {taken[0]} já está em outro anúncio", 409)
-    terms = [price_terms(p.stripe_price_id) for p in plans]
+    terms = [price_terms(p.stripe_price_id, client=client) for p in plans]
     if len({t["currency"] for t in terms}) > 1:
         raise PaymentError("Use preços na mesma moeda em todos os planos", 422)
     existing = {p.stripe_price_id: p for p in listing.plans}
@@ -140,15 +206,18 @@ def _license_of(db: Session, sub: models.Subscription) -> Optional[models.Licens
                                             models.License.client_mt5_login == sub.mt5_login).first())
 
 
-def expire_checkout(sub: models.Subscription):
+def expire_checkout(sub: models.Subscription, db: Optional[Session] = None):
     """The request was answered or replaced: its open Checkout must not take a payment anymore."""
-    if not sub.stripe_session_id or not enabled():
+    if not sub.stripe_session_id:
+        return
+    if sub.stripe_owner_user_id is None and not enabled():
         return
     try:
-        session = _client().v1.checkout.sessions.retrieve(sub.stripe_session_id)
+        client = _client_for_sub(sub, db=db)
+        session = client.v1.checkout.sessions.retrieve(sub.stripe_session_id)
         if session.status == "open":
-            _client().v1.checkout.sessions.expire(sub.stripe_session_id)
-    except stripe.StripeError as e:
+            client.v1.checkout.sessions.expire(sub.stripe_session_id)
+    except (PaymentError, stripe.StripeError) as e:
         logger.warning(f"Subscription {sub.id}: could not expire Checkout {sub.stripe_session_id}: {e}")
 
 
@@ -156,7 +225,9 @@ def checkout(db: Session, sub: models.Subscription, now: datetime.datetime) -> s
     """A Checkout for a pending request: only the plan; hosting is paid apart. A renewal of a license with
     time left starts charging when it ends."""
     listing, user = sub.listing, sub.client
-    expire_checkout(sub)
+    client, owner_id = _client_for_listing(listing)
+    expire_checkout(sub, db=db)
+    sub.stripe_owner_user_id = owner_id
     data = {"subscription_id": str(sub.id), "listing_id": str(listing.id)}
     subscription_data: dict = {"metadata": data}
     lic = _license_of(db, sub)
@@ -170,12 +241,23 @@ def checkout(db: Session, sub: models.Subscription, now: datetime.datetime) -> s
         "success_url": f"{mailer.public_url()}/client/licenses?pagamento=ok",
         "cancel_url": f"{mailer.public_url()}/marketplace/{listing.slug}",
     }
-    if user.stripe_customer_id:
-        params["customer"] = user.stripe_customer_id
+    if owner_id is None:
+        if user.stripe_customer_id:
+            params["customer"] = user.stripe_customer_id
+        else:
+            params["customer_email"] = user.email
     else:
-        params["customer_email"] = user.email
+        prev = (db.query(models.Subscription.stripe_customer_id)
+                .filter(models.Subscription.client_user_id == user.id,
+                        models.Subscription.stripe_owner_user_id == owner_id,
+                        models.Subscription.stripe_customer_id.isnot(None))
+                .order_by(models.Subscription.id.desc()).first())
+        if prev:
+            params["customer"] = prev[0]
+        else:
+            params["customer_email"] = user.email
     try:
-        session = _client().v1.checkout.sessions.create(params)
+        session = client.v1.checkout.sessions.create(params)
     except stripe.StripeError as e:
         logger.error(f"Subscription {sub.id}: Checkout failed: {e}")
         raise PaymentError("Não foi possível abrir o pagamento. Tente de novo em instantes")
@@ -196,15 +278,29 @@ def portal(user: models.User) -> str:
     return session.url
 
 
+def subscription_portal(db: Session, sub: models.Subscription) -> str:
+    """Stripe's own page for the card and the invoices of a specific subscription's account."""
+    customer = sub.stripe_customer_id or (sub.client.stripe_customer_id if sub.stripe_owner_user_id is None else None)
+    if not customer:
+        raise PaymentError("Você ainda não tem assinaturas pagas pela Stripe", 409)
+    try:
+        session = _client_for_sub(sub, db=db).v1.billing_portal.sessions.create(
+            {"customer": customer, "return_url": f"{mailer.public_url()}/client/licenses"})
+    except stripe.StripeError as e:
+        logger.error(f"Subscription {sub.id}: billing portal failed: {e}")
+        raise PaymentError("Não foi possível abrir a página de pagamentos. Tente de novo em instantes")
+    return session.url
+
+
 # --- Managing a paid subscription from the Mirror ---
 
-def _subscription(stripe_id: str) -> dict:
-    return _client().v1.subscriptions.retrieve(stripe_id).to_dict()
+def _subscription(stripe_id: str, client: Optional[stripe.StripeClient] = None) -> dict:
+    return (client or _client()).v1.subscriptions.retrieve(stripe_id).to_dict()
 
 
-def _update(sub: models.Subscription, params: dict) -> dict:
+def _update(sub: models.Subscription, params: dict, db: Optional[Session] = None) -> dict:
     try:
-        return _client().v1.subscriptions.update(sub.stripe_subscription_id, params).to_dict()
+        return _client_for_sub(sub, db=db).v1.subscriptions.update(sub.stripe_subscription_id, params).to_dict()
     except stripe.CardError as e:
         raise PaymentError(f"O cartão recusou a cobrança: {e.user_message or 'atualize o cartão em Minhas assinaturas'}", 402)
     except stripe.StripeError as e:
@@ -218,7 +314,8 @@ def change_plan(db: Session, sub: models.Subscription, plan: models.ListingPlan,
     for until the period ends (sync). Anything else is charged (or credited) now, prorated, and the plan and the lot
     limit only change once the charge goes through."""
     quantity = marketplace.quantity_for(plan, quantity)
-    item = _plan_item(_subscription(sub.stripe_subscription_id))
+    client = _client_for_sub(sub, db=db)
+    item = _plan_item(_subscription(sub.stripe_subscription_id, client=client))
     if item is None:
         raise PaymentError("Assinatura sem item na Stripe: fale com o suporte")
     current = sub.quantity or 1
@@ -226,16 +323,17 @@ def change_plan(db: Session, sub: models.Subscription, plan: models.ListingPlan,
         # Fewer contracts from the renewal on, or the same number again: a reduction asked before is called off
         sub.pending_quantity = quantity if quantity < current else None
         db.flush()  # sync reads the row again from the database
-        sync(db, _update(sub, {"items": [{"id": item["id"], "quantity": quantity}], "proration_behavior": "none"}), now)
+        sync(db, _update(sub, {"items": [{"id": item["id"], "quantity": quantity}], "proration_behavior": "none"}, db=db),
+             now, owner_user_id=sub.stripe_owner_user_id)
         return sub
     if sub.pending_quantity is not None:
         # Stripe has the reduction already: back to what was paid for, so the proration counts from there
         sub.pending_quantity = None
         db.flush()
-        _update(sub, {"items": [{"id": item["id"], "quantity": current}], "proration_behavior": "none"})
+        _update(sub, {"items": [{"id": item["id"], "quantity": current}], "proration_behavior": "none"}, db=db)
     updated = _update(sub, {"items": [{"id": item["id"], "price": plan.stripe_price_id, "quantity": quantity}],
-                            "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"})
-    sync(db, updated, now)
+                            "proration_behavior": "always_invoice", "payment_behavior": "pending_if_incomplete"}, db=db)
+    sync(db, updated, now, owner_user_id=sub.stripe_owner_user_id)
     if updated.get("pending_update"):
         raise PaymentError("A cobrança da diferença não passou. Atualize o cartão em Minhas assinaturas e tente de novo", 402)
     return sub
@@ -243,7 +341,7 @@ def change_plan(db: Session, sub: models.Subscription, plan: models.ListingPlan,
 
 def set_renewal(db: Session, sub: models.Subscription, renew: bool, now: datetime.datetime) -> models.Subscription:
     """Cancelling ends the subscription with the paid period: the license stays valid until then."""
-    sync(db, _update(sub, {"cancel_at_period_end": not renew}), now)
+    sync(db, _update(sub, {"cancel_at_period_end": not renew}, db=db), now, owner_user_id=sub.stripe_owner_user_id)
     return sub
 
 
@@ -301,13 +399,15 @@ def _quantity(sub: models.Subscription, s: dict, until: datetime.datetime,
     return quantity
 
 
-def sync(db: Session, s: dict, now: datetime.datetime) -> Tuple[Optional[models.Subscription], bool]:
+def sync(db: Session, s: dict, now: datetime.datetime,
+         owner_user_id: Optional[int] = None) -> Tuple[Optional[models.Subscription], bool]:
     """Brings the request and its license in line with a Stripe subscription. Idempotent: Stripe sends an event more
     than once and in any order. Returns the request and whether this call approved it."""
-    terminal = _terminal_of(db, s)
-    if terminal is not None:
-        sync_hosting(db, terminal, s, now)
-        return None, False
+    if owner_user_id is None:
+        terminal = _terminal_of(db, s)
+        if terminal is not None:
+            sync_hosting(db, terminal, s, now)
+            return None, False
     ours = (s.get("metadata") or {}).get("subscription_id")
     # Stripe sends a purchase's events at once (checkout.session.completed, customer.subscription.created,
     # invoice.paid), each in a request of its own. The request's row stays locked until this transaction ends, so
@@ -320,15 +420,25 @@ def sync(db: Session, s: dict, now: datetime.datetime) -> Tuple[Optional[models.
     if sub is None:
         logger.warning(f"Stripe subscription {s['id']}: no request of ours")
         return None, False
+    if owner_user_id is not None:
+        listing_owner_id = sub.listing.portfolio.user_id if sub.listing and sub.listing.portfolio else None
+        if listing_owner_id != owner_user_id or sub.stripe_owner_user_id not in (None, owner_user_id):
+            logger.warning(f"Stripe subscription {s['id']}: webhook owner {owner_user_id} does not match subscription {sub.id}")
+            return None, False
     if sub.stripe_subscription_id not in (None, s["id"]):
         logger.error(f"Subscription {sub.id}: paid twice in Stripe ({sub.stripe_subscription_id} and {s['id']}): refund one")
         return sub, False
+    if sub.stripe_owner_user_id is None and owner_user_id is not None:
+        sub.stripe_owner_user_id = owner_user_id
     sub.stripe_subscription_id, sub.stripe_status = s["id"], s.get("status")
     sub.stripe_cancel_at_period_end = bool(s.get("cancel_at_period_end") or s.get("cancel_at"))
     customer = s.get("customer")
-    if isinstance(customer, str) and not sub.client.stripe_customer_id:
-        sub.client.stripe_customer_id = customer
-    _sync_bundled(db, sub, s, now)
+    if isinstance(customer, str):
+        sub.stripe_customer_id = customer
+        if owner_user_id is None and not sub.client.stripe_customer_id:
+            sub.client.stripe_customer_id = customer
+    if owner_user_id is None:
+        _sync_bundled(db, sub, s, now)
     until = paid_until(s) if s.get("status") in PAID else None
     if until is None:
         return sub, False
@@ -355,24 +465,27 @@ def sync(db: Session, s: dict, now: datetime.datetime) -> Tuple[Optional[models.
     return sub, False
 
 
-def handle(db: Session, payload: bytes, signature: str, now: datetime.datetime) -> Tuple[Optional[models.Subscription], bool]:
+def handle(db: Session, payload: bytes, signature: str, now: datetime.datetime,
+           webhook_secret: Optional[str] = None, client: Optional[stripe.StripeClient] = None,
+           owner_user_id: Optional[int] = None) -> Tuple[Optional[models.Subscription], bool]:
     """A webhook call. Raises stripe.SignatureVerificationError when it did not come from Stripe."""
-    stripe.WebhookSignature.verify_header(payload.decode("utf-8"), signature, os.environ["STRIPE_WEBHOOK_SECRET"],
+    stripe.WebhookSignature.verify_header(payload.decode("utf-8"), signature,
+                                          webhook_secret or os.environ["STRIPE_WEBHOOK_SECRET"],
                                           stripe.Webhook.DEFAULT_TOLERANCE)
     event = json.loads(payload)
     kind, obj = event.get("type"), event.get("data", {}).get("object", {})
     if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         if obj.get("mode") != "subscription" or not obj.get("subscription"):
             return None, False
-        s = _subscription(obj["subscription"])
+        s = _subscription(obj["subscription"], client=client)
         s.setdefault("metadata", {}).setdefault("subscription_id", obj.get("client_reference_id"))
-        return sync(db, s, now)
+        return sync(db, s, now, owner_user_id=owner_user_id)
     if kind in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
-        return sync(db, obj, now)
+        return sync(db, obj, now, owner_user_id=owner_user_id)
     if kind == "invoice.paid":
         stripe_id = (((obj.get("parent") or {}).get("subscription_details") or {}).get("subscription")
                      or obj.get("subscription"))
-        return sync(db, _subscription(stripe_id), now) if stripe_id else (None, False)
+        return sync(db, _subscription(stripe_id, client=client), now, owner_user_id=owner_user_id) if stripe_id else (None, False)
     return None, False
 
 
