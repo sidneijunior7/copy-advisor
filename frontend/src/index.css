@@ -245,6 +245,13 @@
 /* The catalog card's chart (components/charts/Sparkline.tsx) draws itself from left to right: on hover with a mouse,
    on coming into view on a touch screen. The negative insets keep the glow from being cut. It plays with reduced motion
    too: with Windows' animation effects off the browser asks for that, and this is a short reveal, nothing moves */
+.spark-glow {
+    filter: drop-shadow(0 0 5px var(--spark-glow));
+}
+.light .spark-glow {
+    filter: none; /* On a light surface the halo only smudges */
+}
+
 @keyframes spark-draw {
     from {
         clip-path: inset(-12px 100% -12px -12px);

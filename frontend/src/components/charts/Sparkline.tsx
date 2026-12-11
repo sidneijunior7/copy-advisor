@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useWidth } from './useWidth';
 
 type SparklineProps = {
@@ -68,7 +68,8 @@ export default function Sparkline({ values, label, height = 40, variant = 'area'
 
     const baseline = glow ? values[0] : 0;
     const showBaseline = glow || (isArea ? (min < 0 && max > 0) : true);
-    const shine = glow ? { filter: `drop-shadow(0 0 5px ${stroke.replace(/\)$/, ' / 0.7)')})` } : undefined;
+    // The halo is CSS (.spark-glow), so the light theme can drop it
+    const shine = glow ? { '--spark-glow': stroke.replace(/\)$/, ' / 0.7)') } as CSSProperties : undefined;
 
     return (
         <div ref={ref} className="w-full">
@@ -113,7 +114,7 @@ export default function Sparkline({ values, label, height = 40, variant = 'area'
                         strokeWidth={1}
                     />
                 )}
-                <path d={linePath} fill="none" stroke={stroke} strokeWidth={glow ? 3 : 2} strokeLinejoin="round" strokeLinecap="round" style={shine} />
+                <path d={linePath} fill="none" stroke={stroke} strokeWidth={glow ? 3 : 2} strokeLinejoin="round" strokeLinecap="round" style={shine} className={glow ? 'spark-glow' : undefined} />
                 {isArea && (
                     <circle
                         cx={x(values.length - 1)}
@@ -128,6 +129,7 @@ export default function Sparkline({ values, label, height = 40, variant = 'area'
                     cy={y(last)}
                     r={glow ? 4.5 : isArea ? 3 : 2.5}
                     style={shine}
+                    className={glow ? 'spark-glow' : undefined}
                     fill={stroke}
                     stroke={isArea ? undefined : 'hsl(var(--card))'}
                     strokeWidth={isArea ? undefined : 1.5}
