@@ -60,3 +60,20 @@ def test_filter_news_events_today_and_fallback():
     res_wknd = market_pulse._filter_news_events(raw_future, saturday_utc)
     assert res_wknd["day_label"] == "Próximo pregão"
     assert len(res_wknd["events"]) == 1
+
+
+def test_dedupe_top_strategies_unique_seat():
+    items = [
+        {"strategy_id": 8, "strategy_name": "TDM 08", "manager_name": "Sidnei", "portfolio_id": 1, "portfolio_name": "Portfolio TDM", "per_lot": 356.0, "net": 712.0},
+        {"strategy_id": 8, "strategy_name": "TDM 08", "manager_name": "Sidnei", "portfolio_id": 2, "portfolio_name": "TDM Select", "per_lot": 324.0, "net": 648.0},
+        {"strategy_id": 1, "strategy_name": "TDM 01", "manager_name": "Sidnei", "portfolio_id": 1, "portfolio_name": "Portfolio TDM", "per_lot": 132.75, "net": 531.0},
+        {"strategy_id": 5, "strategy_name": "TDM 05", "manager_name": "Sidnei", "portfolio_id": 3, "portfolio_name": "TDM Starter", "per_lot": 102.0, "net": 204.0},
+        {"strategy_id": 5, "strategy_name": "TDM 05", "manager_name": "Sidnei", "portfolio_id": 2, "portfolio_name": "TDM Select", "per_lot": 50.31, "net": 150.93},
+    ]
+    deduped = market_pulse._dedupe_top_strategies(items)
+    assert [d["strategy_name"] for d in deduped] == ["TDM 08", "TDM 01", "TDM 05"]
+    assert deduped[0]["per_lot"] == 356.0
+    assert deduped[0]["portfolio_ids"] == [1, 2]
+    assert deduped[2]["per_lot"] == 102.0
+    assert deduped[2]["portfolio_ids"] == [3, 2]
+

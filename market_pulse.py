@@ -329,6 +329,34 @@ def today_news(now_utc: datetime.datetime) -> dict:
     return _filter_news_events(cached_raw, now_utc)
 
 
+def _dedupe_top_strategies(items: List[dict]) -> List[dict]:
+    ordered = sorted(items, key=lambda x: (-x["per_lot"], -x["net"]))
+    by_id: Dict[int, dict] = {}
+    by_name: Dict[Tuple[str, str], dict] = {}
+    unique: List[dict] = []
+
+    for item in ordered:
+        name_key = ((item.get("manager_name") or "").strip().lower(), item["strategy_name"].strip().lower())
+        existing = by_id.get(item["strategy_id"]) or by_name.get(name_key)
+        if existing is not None:
+            if item["portfolio_id"] not in existing["portfolio_ids"]:
+                existing["portfolio_ids"].append(item["portfolio_id"])
+            if item["portfolio_name"] not in existing["portfolio_names"]:
+                existing["portfolio_names"].append(item["portfolio_name"])
+            continue
+
+        entry = {
+            **item,
+            "portfolio_ids": [item["portfolio_id"]],
+            "portfolio_names": [item["portfolio_name"]],
+        }
+        by_id[item["strategy_id"]] = entry
+        by_name[name_key] = entry
+        unique.append(entry)
+
+    return unique
+
+
 def top_strategies(
     db: Session,
     user: models.User,
@@ -393,8 +421,7 @@ def top_strategies(
         for item in aggregated:
             item["strategy_name"] = names.get(item["strategy_id"], f"Estratégia #{item['strategy_id']}")
 
-        aggregated.sort(key=lambda x: (-x["per_lot"], -x["net"]))
-        raw_items = aggregated
+        raw_items = _dedupe_top_strategies(aggregated)
         with _cache_lock:
             _top_cache[days] = (now_ts, raw_items)
 
@@ -405,11 +432,14 @@ def top_strategies(
 
     out = []
     for item in raw_items[:limit]:
-        lic_id = copied_by_portfolio.get(item["portfolio_id"])
+        portfolio_ids = item.get("portfolio_ids") or [item["portfolio_id"]]
+        lic_id = next((copied_by_portfolio[pid] for pid in portfolio_ids if pid in copied_by_portfolio), None)
+        extra = len(portfolio_ids) - 1
+        portfolio_label = f"{item['portfolio_name']} (+{extra})" if extra > 0 else item["portfolio_name"]
         out.append({
             "strategy_id": item["strategy_id"],
             "strategy_name": item["strategy_name"],
-            "portfolio_name": item["portfolio_name"],
+            "portfolio_name": portfolio_label,
             "listing_slug": item["listing_slug"],
             "manager_name": item["manager_name"],
             "per_lot": item["per_lot"],
