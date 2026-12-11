@@ -171,6 +171,31 @@
 }
 
 @layer components {
+    /* The marketplace catalog (pages/market/Catalog.tsx): the cards are a dark teal surface of their own, with a depth
+       over the page; the controls above them are flat, only an outline on the page's background */
+    .catalog-card,
+    .catalog-control {
+        --catalog-line: 190 16% 17%;
+        --catalog-muted: 195 9% 62%;
+        --catalog-loss: 7 90% 69%;
+        border: 1px solid hsl(var(--catalog-line));
+    }
+
+    .catalog-card {
+        background: linear-gradient(165deg, hsl(200 20% 9.5%), hsl(180 24% 7.5%) 70%);
+    }
+
+    .light .catalog-card,
+    .light .catalog-control {
+        --catalog-line: var(--border);
+        --catalog-muted: var(--muted-foreground);
+        --catalog-loss: 0 72% 45%;
+    }
+
+    .light .catalog-card {
+        background: hsl(var(--card));
+    }
+
     .kpi-card {
         @apply relative overflow-hidden rounded-xl border border-border bg-card p-4 transition-all duration-300 sm:p-5;
         background: var(--gradient-card);
@@ -215,6 +240,29 @@
     .scrollbar-none::-webkit-scrollbar {
         display: none;
     }
+}
+
+/* The catalog card's chart (components/charts/Sparkline.tsx) draws itself from left to right: on hover with a mouse,
+   on coming into view on a touch screen. The negative insets keep the glow from being cut. It plays with reduced motion
+   too: with Windows' animation effects off the browser asks for that, and this is a short reveal, nothing moves */
+@keyframes spark-draw {
+    from {
+        clip-path: inset(-12px 100% -12px -12px);
+    }
+
+    to {
+        clip-path: inset(-12px);
+    }
+}
+
+@media (hover: hover) {
+    .group:hover .spark-draw {
+        animation: spark-draw 0.3s ease-out;
+    }
+}
+
+.spark-draw.spark-in-view {
+    animation: spark-draw 0.3s ease-out;
 }
 
 /* Scrollbar */

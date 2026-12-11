@@ -16,6 +16,9 @@ import { formatMoney, periodLabel } from '../../lib/money';
 import { Skeleton } from './checkout/parts';
 import { cn } from '../../lib/utils';
 
+// The title, filters and cards are drawn at the design's size (cards of 384px) and shrunk on desktop, so that three
+// fit the page's column in proportion with the rest of it. Not the list view: its small text would get too small
+const SHRINK = 'lg:[zoom:0.84]';
 // From this many portfolios on screen, the catalog turns into one row per market
 const SHELF_MIN = 8;
 // The rows by asset that go last, in this order: what has no result per lot to compare yet
@@ -52,114 +55,120 @@ function priceHeadingOf(l: PublicListing) {
     return hasPrefix ? 'A partir de' : (l.default_days === 30 ? 'Mensalidade' : 'Assinatura');
 }
 
-function CardPrice({ l }: { l: PublicListing }) {
+function CardPrice({ l, large = false }: { l: PublicListing; large?: boolean }) {
+    const size = large ? 'text-[18px] leading-[28px] tracking-tight [@container_(max-width:290px)]:text-[16px]' : 'text-[15px]';
     if (l.price == null) {
-        return <span className="font-mono text-sm font-bold text-foreground">Sob consulta</span>;
+        return <p className={`${size} font-bold text-foreground`}>Sob consulta</p>;
     }
     if (l.price === 0) {
-        return <span className="font-mono text-[15px] font-bold text-success">Gratuito</span>;
+        return <p className={`${size} font-bold text-success`}>Gratuito</p>;
     }
     return (
-        <p className="mt-0.5 whitespace-nowrap">
-            <span className="font-mono text-[15px] font-bold tabular-nums text-foreground">
+        <p className={cn('whitespace-nowrap', !large && 'mt-0.5')}>
+            <span className={`${size} font-bold tabular-nums text-foreground`}>
                 {formatMoney(l.price, l.currency)}
             </span>
-            <span className="ml-1 text-xs font-normal text-muted-foreground">
+            <span className={cn('ml-1.5 font-normal', large ? 'text-[14px] text-[hsl(var(--catalog-muted))]' : 'text-xs text-muted-foreground')}>
                 /{periodLabel(l.default_days)}
             </span>
         </p>
     );
 }
 
+// The card's sizes are in px, as in its design: the desktop root font (90%) would shrink rem ones. The container
+// queries tighten the text where the card itself is narrow (a phone, or three in a small window)
 function ListingCard({ l, perLot = false }: { l: PublicListing; perLot?: boolean }) {
     const priceHeading = priceHeadingOf(l);
     const hasReturn = l.stats.return_pct != null && l.stats.return_pct !== 0;
     const hasDrawdown = l.stats.max_drawdown_pct != null && l.stats.max_drawdown_pct > 0;
+    const TrendIcon = (l.stats.return_pct ?? 0) > 0 ? TrendingUp : TrendingDown;
+    const muted = 'text-[hsl(var(--catalog-muted))]';
+    const tileLabel = cn('whitespace-nowrap text-[13px] leading-[18px] [@container_(max-width:290px)]:text-[11px]', muted);
+    const figure = 'flex items-center gap-[6px] whitespace-nowrap text-[20px] font-bold leading-[28px] tracking-tight tabular-nums [@container_(max-width:290px)]:gap-[4px] [@container_(max-width:290px)]:text-[16px]';
+    const trend = 'size-[19px] shrink-0 [@container_(max-width:290px)]:size-[14px]';
 
     return (
         <Link
             to={`/marketplace/${l.slug}`}
-            className="group flex cursor-pointer flex-col rounded-2xl border border-border/80 bg-card p-5 transition-all duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:border-primary/45 hover:shadow-lg md:hover:-translate-y-0.5"
+            className="catalog-card group flex cursor-pointer flex-col [container-type:inline-size] rounded-[16px] p-[20px] transition-all duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:border-primary/45 hover:shadow-lg sm:p-[24px] md:hover:-translate-y-0.5"
         >
             <div className="flex items-start justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-[8px]">
                     {l.markets.map((m, idx) => (
-                        <Badge key={m} variant={idx === 0 ? 'primary' : 'muted'} className="px-2.5 py-0.5 text-[11px] font-medium">
+                        <span
+                            key={m}
+                            className={cn(
+                                'inline-flex h-[28px] items-center whitespace-nowrap rounded-full border px-[12px] text-[14px] font-medium',
+                                idx === 0
+                                    ? 'border-primary/35 bg-primary/10 text-primary'
+                                    : 'border-[hsl(var(--catalog-line))] bg-foreground/[0.03] text-foreground/80',
+                            )}
+                        >
                             {m}
-                        </Badge>
+                        </span>
                     ))}
                 </div>
                 <span
-                    className="inline-flex items-center gap-1 font-mono text-xs font-medium tracking-wide text-muted-foreground transition-colors group-hover:text-foreground"
+                    className={cn('inline-flex h-[28px] min-w-0 items-center gap-[6px] font-mono text-[16px] font-medium transition-colors group-hover:text-foreground', muted)}
                     title={l.stats.assets.length > 0 ? 'Ativos negociados nos últimos 12 meses' : 'Ver portfólio'}
                 >
                     {l.stats.assets.length > 0 && <span className="truncate">{l.stats.assets.join(' · ')}</span>}
-                    <ArrowUpRight className="size-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    <ArrowUpRight className="size-[23px] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </span>
             </div>
 
-            <h3 className="mt-3 font-spartan text-lg font-bold leading-snug tracking-tight text-foreground sm:text-xl">
+            <h3 className="mt-[16px] text-[21px] font-bold leading-[28px] tracking-tight text-foreground">
                 {l.title}
             </h3>
-            <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <div className={cn('mt-[6px] flex items-center text-[14px] leading-[22px]', muted)}>
                 <span
-                    className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full border border-border/80 bg-muted text-[9px] font-semibold text-foreground/90"
+                    className="mr-[8px] inline-flex size-[22px] shrink-0 items-center justify-center rounded-full bg-foreground/10 text-[9px] font-semibold text-foreground"
                     aria-hidden="true"
                 >
                     {initialsOf(l.manager.name)}
                 </span>
                 <span className="truncate">Por {l.manager.name}</span>
-                <BadgeCheck className="size-3.5 shrink-0 fill-sky-500 text-card" aria-label="Trader verificado" />
+                <BadgeCheck
+                    className="ml-[6px] size-[19px] shrink-0 [&>path:first-child]:fill-sky-400 [&>path:first-child]:stroke-sky-400 [&>path:last-child]:stroke-white [&>path:last-child]:[stroke-width:2.75]"
+                    aria-label="Trader verificado"
+                />
             </div>
-            <p className="mt-2.5 line-clamp-2 min-h-[2.25rem] text-[13px] leading-snug text-muted-foreground/90">
+            <p className={cn('mt-[8px] line-clamp-2 min-h-[44px] text-[15px] leading-[22px]', muted)}>
                 {l.summary ?? ''}
             </p>
 
-            <dl className="mt-3.5 grid grid-cols-2 gap-2.5">
-                <div
-                    title="Retorno acumulado nos últimos 12 meses"
-                    className="rounded-xl border border-border/70 bg-background/45 px-3 py-2.5"
-                >
-                    <dt className="whitespace-nowrap text-[11px] text-muted-foreground">Retorno · 12 meses</dt>
+            <dl className="mt-[18px] lg:mt-[28px] grid grid-cols-2 gap-[12px] [@container_(max-width:290px)]:gap-[8px]">
+                <div title="Retorno acumulado nos últimos 12 meses">
+                    <dt className={tileLabel}>Retorno · 12 meses</dt>
                     <dd
                         className={cn(
-                            'mt-1 inline-flex items-center gap-1.5 font-mono text-lg font-bold tracking-tight tabular-nums sm:text-xl',
+                            figure,
                             (l.stats.return_pct ?? 0) > 0 && 'text-success',
-                            (l.stats.return_pct ?? 0) < 0 && 'text-destructive',
+                            (l.stats.return_pct ?? 0) < 0 && 'text-[hsl(var(--catalog-loss))]',
                         )}
                     >
                         <span>{pct(l.stats.return_pct)}</span>
-                        {hasReturn && ((l.stats.return_pct ?? 0) > 0
-                            ? <TrendingUp className="size-3.5 shrink-0 opacity-85" />
-                            : <TrendingDown className="size-3.5 shrink-0 opacity-85" />)}
+                        {hasReturn && <TrendIcon className={trend} />}
                     </dd>
                 </div>
-                <div
-                    title="Drawdown máximo: maior queda do topo ao fundo nos últimos 12 meses"
-                    className="rounded-xl border border-border/70 bg-background/45 px-3 py-2.5"
-                >
-                    <dt className="whitespace-nowrap text-[11px] text-muted-foreground">Maior queda</dt>
-                    <dd
-                        className={cn(
-                            'mt-1 inline-flex items-center gap-1.5 font-mono text-lg font-bold tracking-tight tabular-nums sm:text-xl',
-                            hasDrawdown ? 'text-red-400 [.light_&]:text-red-600' : 'text-muted-foreground',
-                        )}
-                    >
+                <div title="Drawdown máximo: maior queda do topo ao fundo nos últimos 12 meses">
+                    <dt className={tileLabel}>Maior queda</dt>
+                    <dd className={cn(figure, hasDrawdown ? 'text-[hsl(var(--catalog-loss))]' : muted)}>
                         <span>{l.stats.max_drawdown_pct == null ? '—' : pct(-l.stats.max_drawdown_pct)}</span>
-                        {hasDrawdown && <TrendingDown className="size-3.5 shrink-0 opacity-85" />}
+                        {hasDrawdown && <TrendingDown className={trend} />}
                     </dd>
                 </div>
                 {perLot && (
                     <div
                         title="O resultado médio de cada lote fechado: quanto maior, mais folga para slippage e custos"
-                        className="col-span-2 flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 text-xs"
+                        className="col-span-2 flex items-center justify-between text-[13px]"
                     >
-                        <dt className="text-muted-foreground">Lucro por lote</dt>
+                        <dt className={muted}>Lucro por lote</dt>
                         <dd
                             className={cn(
-                                'font-mono font-medium tabular-nums',
+                                'font-semibold tabular-nums',
                                 (l.stats.per_lot ?? 0) > 0 && 'text-success',
-                                (l.stats.per_lot ?? 0) < 0 && 'text-destructive',
+                                (l.stats.per_lot ?? 0) < 0 && 'text-[hsl(var(--catalog-loss))]',
                             )}
                         >
                             {l.stats.per_lot == null ? '—' : formatMoney(l.stats.per_lot, l.stats.currency)}
@@ -168,39 +177,38 @@ function ListingCard({ l, perLot = false }: { l: PublicListing; perLot?: boolean
                 )}
             </dl>
 
-            <div className="mt-4">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="whitespace-nowrap text-[13px] font-semibold text-foreground">
-                        Evolução do patrimônio
-                    </span>
-                    <span className="inline-flex items-center whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-primary">
-                        {l.stats.trades.toLocaleString('pt-BR')} {l.stats.trades === 1 ? 'operação' : 'operações'}
-                    </span>
-                </div>
+            <div className="mt-[18px] flex items-center justify-between gap-2 lg:mt-[28px]">
+                <span className="whitespace-nowrap text-[14.5px] font-semibold text-foreground [@container_(max-width:290px)]:text-[12px]">
+                    Evolução do patrimônio
+                </span>
+                <span className="inline-flex h-[24px] items-center whitespace-nowrap rounded-full bg-primary/[0.12] px-[10px] text-[12.5px] font-medium tabular-nums text-primary/90 [@container_(max-width:290px)]:px-[6px] [@container_(max-width:290px)]:text-[10.5px]">
+                    {l.stats.trades.toLocaleString('pt-BR')} {l.stats.trades === 1 ? 'operação' : 'operações'}
+                </span>
+            </div>
+            <div className="mt-[12px]">
                 <Sparkline
                     values={l.stats.curve}
                     label={`Evolução do patrimônio de ${l.title} nos últimos 12 meses`}
-                    height={60}
+                    height={64}
                     variant="area"
                     edgeLabels={['Início', 'Hoje']}
+                    glow
                 />
             </div>
 
-            <div className="mt-auto pt-3.5">
-                <div className="flex items-end justify-between gap-3 pt-1">
-                    <div className="min-w-0">
-                        <p className="whitespace-nowrap text-[11px] text-muted-foreground">{priceHeading}</p>
-                        <CardPrice l={l} />
-                    </div>
-                    {l.min_capital != null && l.min_capital > 0 && (
-                        <div className="shrink-0 text-right">
-                            <p className="whitespace-nowrap text-[11px] text-muted-foreground">Capital mínimo</p>
-                            <p className="mt-0.5 whitespace-nowrap font-mono text-[15px] font-bold tabular-nums text-foreground">
-                                {formatMoney(l.min_capital, l.currency)}
-                            </p>
-                        </div>
-                    )}
+            <div className="mt-auto flex items-end justify-between gap-3 pt-[22px]">
+                <div className="min-w-0">
+                    <p className={cn('whitespace-nowrap text-[13px] leading-[18px]', muted)}>{priceHeading}</p>
+                    <CardPrice l={l} large />
                 </div>
+                {l.min_capital != null && l.min_capital > 0 && (
+                    <div className="shrink-0 text-right">
+                        <p className={cn('whitespace-nowrap text-[13px] leading-[18px]', muted)}>Capital mínimo</p>
+                        <p className="whitespace-nowrap text-[18px] font-bold leading-[28px] tracking-tight tabular-nums text-foreground [@container_(max-width:290px)]:text-[16px]">
+                            {formatMoney(l.min_capital, l.currency)}
+                        </p>
+                    </div>
+                )}
             </div>
         </Link>
     );
@@ -298,7 +306,7 @@ function PillSelect({ icon, label, active, children, ...props }: SelectHTMLAttri
         <label
             title={label}
             className={cn(
-                'relative flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-border/80 bg-card/80 pl-3.5 pr-8 text-sm font-medium text-foreground shadow-sm transition-colors hover:border-primary/40 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/30 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
+                'catalog-control relative flex h-[42px] cursor-pointer items-center gap-[10px] rounded-[10px] pl-[15px] pr-[40px] text-[16px] font-medium text-foreground transition-colors hover:border-primary/40 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/30 [&>svg]:size-[19px] [&>svg]:shrink-0 [&>svg]:text-[hsl(var(--catalog-muted))]',
                 active && 'border-primary/50 bg-primary/5 text-primary [&>svg]:text-primary',
             )}
         >
@@ -306,12 +314,12 @@ function PillSelect({ icon, label, active, children, ...props }: SelectHTMLAttri
             <select aria-label={label} className="cursor-pointer appearance-none bg-transparent pr-0.5 outline-none [field-sizing:content]" {...props}>
                 {children}
             </select>
-            <ChevronDown className="pointer-events-none absolute right-3" />
+            <ChevronDown className="pointer-events-none absolute right-[14px]" />
         </label>
     );
 }
 
-// Horizontal sliding row: up to 3 items fill the row cleanly; 4+ items show 3 full cards + 25% of the 4th card
+// Horizontal sliding row, the cards no wider than 384px: up to 3 items fit; 4+ show a piece of the next one
 function Shelf({ title, count, children }: { title?: string; count: number; children: ReactNode }) {
     const row = useRef<HTMLDivElement>(null);
     const [edges, setEdges] = useState({ start: true, end: false });
@@ -331,7 +339,7 @@ function Shelf({ title, count, children }: { title?: string; count: number; chil
     const canScroll = !(edges.start && edges.end);
 
     return (
-        <section className="space-y-3" aria-label={title ?? 'Portfólios para copiar'}>
+        <section className={cn('space-y-3', SHRINK)} aria-label={title ?? 'Portfólios para copiar'}>
             {(title || canScroll) && (
                 <div className={cn('flex items-center gap-3', title ? 'justify-between' : 'justify-end')}>
                     {title && (
@@ -355,9 +363,9 @@ function Shelf({ title, count, children }: { title?: string; count: number; chil
                 ref={row}
                 onScroll={update}
                 className={cn(
-                    '-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-5 overflow-x-auto px-4 py-1.5 scrollbar-none lg:mx-0 lg:scroll-px-0 lg:px-0 [&>*]:shrink-0 [&>*]:snap-start [&>*]:w-[85%] sm:[&>*]:w-[62%]',
-                    count <= 2 ? 'md:[&>*]:w-[calc((100%_-_1.25rem)/2)]' : 'md:[&>*]:w-[calc((100%_-_2.5rem)/2.25)]',
-                    count <= 3 ? 'lg:[&>*]:w-[calc((100%_-_2.5rem)/3)]' : 'lg:[&>*]:w-[calc((100%_-_3.75rem)/3.25)]',
+                    '-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-[24px] overflow-x-auto px-4 py-1.5 scrollbar-none lg:mx-0 lg:scroll-px-0 lg:px-0 [&>*]:shrink-0 [&>*]:snap-start [&>*]:w-[85%] sm:[&>*]:w-[min(62%,384px)]',
+                    count <= 2 ? 'md:[&>*]:w-[min(384px,calc((100%_-_24px)/2))]' : 'md:[&>*]:w-[min(384px,calc((100%_-_24px)/2.25))]',
+                    count <= 3 ? 'lg:[&>*]:w-[clamp(320px,calc((100%_-_48px)/3),384px)]' : 'lg:[&>*]:w-[clamp(320px,calc((100%_-_72px)/3.25),384px)]',
                 )}
             >
                 {children}
@@ -400,15 +408,15 @@ export default function Catalog() {
         : !market && shown.length >= SHELF_MIN && byMarket.length > 1 ? byMarket : [];
 
     return (
-        <div className="space-y-6 sm:space-y-8">
+        <div className="space-y-6 sm:space-y-10">
             {!user && <HowItWorks />}
-            <div id="portfolios" className="flex scroll-mt-24 flex-wrap items-center justify-between gap-3">
+            <div id="portfolios" className={cn('flex scroll-mt-24 flex-wrap items-center justify-between gap-3', SHRINK)}>
                 <div className="flex flex-wrap items-center gap-3">
                     {user
-                        ? <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Portfólios para copiar</h1>
-                        : <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Portfólios para copiar</h2>}
+                        ? <h1 className="text-[22px] font-bold tracking-tight sm:text-[28px]">Portfólios para copiar</h1>
+                        : <h2 className="text-[22px] font-bold tracking-tight sm:text-[28px]">Portfólios para copiar</h2>}
                     {listings !== null && (
-                        <span className="inline-flex items-center rounded-full border border-border/80 bg-card/80 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                        <span className="catalog-control inline-flex h-[28px] items-center rounded-full px-[12px] text-[14px] font-medium text-[hsl(var(--catalog-muted))]">
                             {shown.length} {shown.length === 1 ? 'disponível' : 'disponíveis'}
                         </span>
                     )}
@@ -431,7 +439,7 @@ export default function Catalog() {
                         {(Object.keys(SORTS) as Sort[]).map(s => <option key={s} value={s}>{SORTS[s].label}</option>)}
                     </PillSelect>
                     <div
-                        className="inline-flex h-9 items-center rounded-lg border border-border/80 bg-card/80 p-0.5 shadow-sm"
+                        className="catalog-control inline-flex h-[42px] items-center gap-[4px] rounded-[10px] p-[3px]"
                         role="group"
                         aria-label="Modo de visualização"
                     >
@@ -441,11 +449,11 @@ export default function Catalog() {
                             aria-label="Visualizar em cartões"
                             aria-pressed={view === 'cards'}
                             className={cn(
-                                'inline-flex size-7 items-center justify-center rounded-md transition-colors',
-                                view === 'cards' ? 'bg-muted text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                                'inline-flex size-[34px] items-center justify-center rounded-[7px] transition-colors',
+                                view === 'cards' ? 'bg-foreground/10 text-foreground' : 'text-muted-foreground hover:text-foreground',
                             )}
                         >
-                            <LayoutGrid className="size-4" />
+                            <LayoutGrid className="size-[19px]" />
                         </button>
                         <button
                             type="button"
@@ -453,11 +461,11 @@ export default function Catalog() {
                             aria-label="Visualizar em lista"
                             aria-pressed={view === 'list'}
                             className={cn(
-                                'inline-flex size-7 items-center justify-center rounded-md transition-colors',
-                                view === 'list' ? 'bg-muted text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                                'inline-flex size-[34px] items-center justify-center rounded-[7px] transition-colors',
+                                view === 'list' ? 'bg-foreground/10 text-foreground' : 'text-muted-foreground hover:text-foreground',
                             )}
                         >
-                            <List className="size-4" />
+                            <List className="size-[19px]" />
                         </button>
                     </div>
                 </div>
@@ -471,8 +479,8 @@ export default function Catalog() {
 
             {listings === null ? (
                 failed ? <p className="text-sm text-muted-foreground">Não foi possível carregar os portfólios.</p> : (
-                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Carregando os portfólios">
-                        {[0, 1, 2].map(i => <Skeleton key={i} className="h-[360px] rounded-2xl" />)}
+                    <div className={cn('grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3', SHRINK)} aria-busy="true" aria-label="Carregando os portfólios">
+                        {[0, 1, 2].map(i => <Skeleton key={i} className="h-[484px] rounded-[16px]" />)}
                     </div>
                 )
             ) : shown.length === 0 ? (
