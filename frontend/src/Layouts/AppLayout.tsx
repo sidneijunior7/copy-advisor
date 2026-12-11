@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useOutletContext } from 'react-router-dom';
-import { Briefcase, CreditCard, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, User, Users, X, type LucideIcon } from 'lucide-react';
+import { Briefcase, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, User, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
@@ -34,9 +34,9 @@ export function ShowSidebarButton({ overlay, className }: { overlay?: boolean; c
 const CLIENT_TABS: NavItem[] = [
     { path: '/client', label: 'Início', icon: LayoutDashboard, end: true },
     { path: '/client/licenses', label: 'Minhas cópias', icon: KeyRound, short: 'Cópias' },
-    { path: '/client/subscriptions', label: 'Assinaturas', icon: CreditCard, short: 'Assinaturas' },
     { path: '/marketplace', label: 'Explorar', icon: Store, short: 'Explorar' },
     { path: '/client/education', label: 'Ajuda e Aulas', icon: GraduationCap, short: 'Ajuda' },
+    { path: '/client/subscriptions', label: 'Minha conta', icon: User, short: 'Conta' },
 ];
 
 const navByRole: Record<string, NavSection[]> = {
@@ -111,6 +111,7 @@ const sideButton = 'rounded-lg p-1.5 text-sidebar-foreground/70 transition-color
 // rail: only the icons, the label shows on hover; onCollapse shrinks it to the rail (or hides it, in streaming mode), onExpand brings the labels back
 function SidebarContent({ onNavigate, onCollapse, onExpand, rail }: { onNavigate?: () => void; onCollapse?: () => void; onExpand?: () => void; rail?: boolean }) {
     const { user, logout } = useAuth();
+    const location = useLocation();
     const sections = navByRole[user?.role ?? ''] ?? [];
 
     return (
@@ -141,26 +142,29 @@ function SidebarContent({ onNavigate, onCollapse, onExpand, rail }: { onNavigate
                             </p>
                         )}
                         <div className="space-y-1">
-                            {section.items.map(item => (
-                                <NavLink
-                                    key={item.path}
-                                    to={item.path}
-                                    end={item.end}
-                                    onClick={onNavigate}
-                                    title={rail ? item.label : undefined}
-                                    aria-label={rail ? item.label : undefined}
-                                    className={({ isActive }) =>
-                                        cn(navLink, rail && 'justify-center px-0', isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : navIdle)
-                                    }
-                                >
-                                    {({ isActive }) => (
-                                        <>
-                                            <item.icon className={cn('h-4 w-4 shrink-0', isActive && 'text-primary')} />
-                                            {!rail && item.label}
-                                        </>
-                                    )}
-                                </NavLink>
-                            ))}
+                            {section.items.map(item => {
+                                const accountAlias = item.path === '/client/subscriptions' && location.pathname.startsWith('/client/account');
+                                return (
+                                    <NavLink
+                                        key={item.path}
+                                        to={item.path}
+                                        end={item.end}
+                                        onClick={onNavigate}
+                                        title={rail ? item.label : undefined}
+                                        aria-label={rail ? item.label : undefined}
+                                        className={({ isActive }) =>
+                                            cn(navLink, rail && 'justify-center px-0', (isActive || accountAlias) ? 'bg-sidebar-accent text-sidebar-accent-foreground' : navIdle)
+                                        }
+                                    >
+                                        {({ isActive }) => (
+                                            <>
+                                                <item.icon className={cn('h-4 w-4 shrink-0', (isActive || accountAlias) && 'text-primary')} />
+                                                {!rail && item.label}
+                                            </>
+                                        )}
+                                    </NavLink>
+                                );
+                            })}
                         </div>
                     </div>
                 ))}
@@ -208,17 +212,21 @@ function SidebarContent({ onNavigate, onCollapse, onExpand, rail }: { onNavigate
 
 // The client's tabs within reach of the thumb on a phone
 function TabBar() {
+    const location = useLocation();
     return (
         <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
             aria-label="Navegação principal">
-            {CLIENT_TABS.map(item => (
-                <NavLink key={item.path} to={item.path} end={item.end}
-                    className={({ isActive }) => cn('flex flex-col items-center gap-1 px-1 py-2 text-[11px] font-medium',
-                        isActive ? 'text-primary' : 'text-muted-foreground')}>
-                    <item.icon className="size-5" />
-                    <span className="max-w-full truncate">{item.short ?? item.label}</span>
-                </NavLink>
-            ))}
+            {CLIENT_TABS.map(item => {
+                const accountAlias = item.path === '/client/subscriptions' && location.pathname.startsWith('/client/account');
+                return (
+                    <NavLink key={item.path} to={item.path} end={item.end}
+                        className={({ isActive }) => cn('flex flex-col items-center gap-1 px-1 py-2 text-[11px] font-medium',
+                            (isActive || accountAlias) ? 'text-primary' : 'text-muted-foreground')}>
+                        <item.icon className="size-5" />
+                        <span className="max-w-full truncate">{item.short ?? item.label}</span>
+                    </NavLink>
+                );
+            })}
         </nav>
     );
 }
@@ -266,25 +274,13 @@ export default function AppLayout() {
             {/* Mobile Header */}
             <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
                 <Logo />
-                <div className="flex items-center gap-1">
-                    {tabs && (
-                        <NavLink
-                            to="/client/account"
-                            className={({ isActive }) => cn('rounded-lg p-2 transition-colors', isActive ? 'bg-accent text-primary' : 'text-foreground hover:bg-accent')}
-                            aria-label="Minha conta"
-                            title="Minha conta"
-                        >
-                            <User className="h-5 w-5" />
-                        </NavLink>
-                    )}
-                    <button
-                        onClick={() => setIsMobileOpen(true)}
-                        className="rounded-lg p-2 text-foreground transition-colors hover:bg-accent"
-                        aria-label="Abrir menu"
-                    >
-                        <Menu className="h-6 w-6" />
-                    </button>
-                </div>
+                <button
+                    onClick={() => setIsMobileOpen(true)}
+                    className="rounded-lg p-2 text-foreground transition-colors hover:bg-accent"
+                    aria-label="Abrir menu"
+                >
+                    <Menu className="h-6 w-6" />
+                </button>
             </header>
 
             {/* Mobile Drawer */}
