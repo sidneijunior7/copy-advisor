@@ -7,19 +7,8 @@ import ColumnChart from './charts/ColumnChart';
 import LineChart from './charts/LineChart';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/Table';
 import { formatMoney } from '../lib/money';
+import { CAPITAL_SOURCE, monthLabel, NO_CAPITAL } from '../lib/performance';
 import { cn, formatDate, parseUtc } from '../lib/utils';
-
-const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-
-// "2026-10" as "out/26"
-const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]}/${month.slice(2, 4)}`;
-
-// What the return is over, after the amount
-const CAPITAL_SOURCE: Record<string, string> = { 'dash-mc': 'DD máx. +3σ do Dash', dash: 'capital do Dash', account: 'saldo da conta' };
-const NO_CAPITAL: Record<string, string> = {
-    accounts: 'operações de mais de uma conta Master',
-    'currency-mismatch': 'capital do Dash em outra moeda',
-};
 
 const pct = (value: number | null) => (value == null ? '—' : `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`);
 
@@ -30,6 +19,40 @@ export function Tile({ label, value, hint, tone }: { label: string; value: strin
             <p className={cn('mt-1 text-xl font-semibold', tone === 'up' && 'text-success', tone === 'down' && 'text-destructive')}>{value}</p>
             {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
         </div>
+    );
+}
+
+type Money = (v: number) => string;
+
+// What of the history came from the trader's homologation on the Dash, before any copy
+export function HomologationNote({ homologation, money }: { homologation: PortfolioPerformance['homologation'] | null; money: Money }) {
+    if (!homologation || homologation.trades <= 0) return null;
+    return (
+        <p className="text-xs text-muted-foreground">
+            Inclui {homologation.trades} {homologation.trades === 1 ? 'operação' : 'operações'} da homologação no
+            Trademetric Dash, com resultado de {money(homologation.net)}: o acompanhamento ao vivo da conta do trader
+            {homologation.copy_start ? ` antes da primeira cópia (${formatDate(parseUtc(homologation.copy_start))})` : ', antes de qualquer cópia'}
+            {homologation.verified === homologation.trades
+                ? ', verificado pela OnTick.'
+                : homologation.verified > 0
+                    ? `, ${homologation.verified} verificadas pela OnTick e as outras informadas pelo EA do trader.`
+                    : ', informado pelo EA do trader.'}
+            {homologation.before_composed > 0 && homologation.composed_at
+                && ` ${homologation.before_composed === homologation.trades ? 'Todas são' : `${homologation.before_composed} são`} de antes de o portfólio ser montado no Dash (${formatDate(parseUtc(homologation.composed_at))}): o acompanhamento ao vivo das estratégias que o compõem.`}
+            {' '}Não têm custo de cópia: use o lucro por lote para descontar corretagem e slippage.
+        </p>
+    );
+}
+
+// The operations from before the Master connected, which are not part of the history
+export function BeforeMirrorNote({ before, money }: { before: PortfolioPerformance['before_mirror'] | null; money: Money }) {
+    if (!before || before.trades <= 0) return null;
+    return (
+        <p className="text-xs text-muted-foreground">
+            Fora destes números: {before.trades} {before.trades === 1 ? 'operação' : 'operações'} de antes do Master
+            se conectar ao Mirror{before.until ? ` (até ${formatDate(parseUtc(before.until))})` : ''}, com resultado
+            de {money(before.net)}. Nenhum cliente as recebeu, então não fazem parte do histórico.
+        </p>
     );
 }
 
@@ -50,29 +73,9 @@ export default function PerformanceView({ stats, emptyTitle, emptyDescription }:
         : (source && NO_CAPITAL[source]) || 'sem o saldo inicial';
     const before = 'before_mirror' in stats ? stats.before_mirror : null;
     const homologation = 'homologation' in stats ? stats.homologation : null;
-    const homologationNote = homologation && homologation.trades > 0 && (
-        <p className="text-xs text-muted-foreground">
-            Inclui {homologation.trades} {homologation.trades === 1 ? 'operação' : 'operações'} da homologação no
-            Trademetric Dash, com resultado de {money(homologation.net)}: o acompanhamento ao vivo da conta do trader
-            {homologation.copy_start ? ` antes da primeira cópia (${formatDate(parseUtc(homologation.copy_start))})` : ', antes de qualquer cópia'}
-            {homologation.verified === homologation.trades
-                ? ', verificado pela OnTick.'
-                : homologation.verified > 0
-                    ? `, ${homologation.verified} verificadas pela OnTick e as outras informadas pelo EA do trader.`
-                    : ', informado pelo EA do trader.'}
-            {homologation.before_composed > 0 && homologation.composed_at
-                && ` ${homologation.before_composed === homologation.trades ? 'Todas são' : `${homologation.before_composed} são`} de antes de o portfólio ser montado no Dash (${formatDate(parseUtc(homologation.composed_at))}): o acompanhamento ao vivo das estratégias que o compõem.`}
-            {' '}Não têm custo de cópia: use o lucro por lote para descontar corretagem e slippage.
-        </p>
-    );
+    const homologationNote = <HomologationNote homologation={homologation} money={money} />;
     const perLot = 'per_lot' in stats ? stats : null;
-    const beforeNote = before && before.trades > 0 && (
-        <p className="text-xs text-muted-foreground">
-            Fora destes números: {before.trades} {before.trades === 1 ? 'operação' : 'operações'} de antes do Master
-            se conectar ao Mirror{before.until ? ` (até ${formatDate(parseUtc(before.until))})` : ''}, com resultado
-            de {money(before.net)}. Nenhum cliente as recebeu, então não fazem parte do histórico.
-        </p>
-    );
+    const beforeNote = <BeforeMirrorNote before={before} money={money} />;
 
     if (stats.trades === 0 && equity.length === 0) {
         return (

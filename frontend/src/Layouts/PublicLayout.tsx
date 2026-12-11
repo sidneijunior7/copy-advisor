@@ -1,4 +1,4 @@
-import { Link, Outlet, useMatch } from 'react-router-dom';
+import { Link, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import CompanyLine from '../components/CompanyLine';
@@ -10,10 +10,7 @@ import { cn } from '../lib/utils';
 // Pages anyone can open: the marketplace and the links sent by email
 export default function PublicLayout() {
     const { user } = useAuth();
-    // A portfolio's page uses the whole screen: its charts and tables breathe and the text runs in fewer lines. The
-    // catalog and the legal pages keep the narrower column, better for reading
-    const wide = useMatch('/marketplace/:slug') != null;
-    const width = wide ? 'max-w-[1760px] sm:px-6 lg:px-10' : 'max-w-6xl';
+    const width = 'max-w-6xl';
     return (
         <div className="flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
             <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur">

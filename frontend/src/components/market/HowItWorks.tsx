@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown, Pause, Play } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '../ui/Button';
 
 // For a visitor who has never copied anyone, edge to edge under the header as in a streaming home: the video
@@ -90,7 +90,7 @@ const FAQ = [
 ];
 
 // The questions a newcomer asks before paying, answered where they decide
-export function Faq() {
+export function Faq({ cta }: { cta?: ReactNode }) {
     return (
         <section id="duvidas" className="scroll-mt-24 space-y-3">
             <h2 className="text-xl font-semibold">Dúvidas frequentes</h2>
@@ -106,7 +106,7 @@ export function Faq() {
                 ))}
             </div>
             <p className="text-center text-sm text-muted-foreground">
-                Pronto para começar? <a href="#portfolios" className="font-medium text-primary underline-offset-4 hover:underline">Ver os portfólios</a> e simule o seu plano.
+                Pronto para começar? {cta ?? <><a href="#portfolios" className="font-medium text-primary underline-offset-4 hover:underline">Ver os portfólios</a> e simule o seu plano.</>}
             </p>
         </section>
     );

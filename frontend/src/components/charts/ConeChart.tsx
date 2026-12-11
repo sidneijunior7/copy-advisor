@@ -7,15 +7,16 @@ interface ConeChartProps {
     bands: ConeBand[]; // One point per plotted trade number, live result included
     ariaLabel: string;
     height?: number;
+    liveColor?: string; // Defaults to the charts' second series hue
 }
 
 const MARGIN = { top: 12, right: 16, bottom: 28, left: 52 };
 const BAND = 'var(--viz-series-1)';
-const LIVE = 'var(--viz-series-2)';
+const LIVE_DEFAULT = 'var(--viz-series-2)';
 
 // The backtest's Monte Carlo cone (the middle 90% and 50% of the scenarios, and their median) with the live result
 // drawn in it, by trade number. The pointer or the arrow keys pick a trade; the tooltip gives every line there
-export default function ConeChart({ bands, ariaLabel, height = 260 }: ConeChartProps) {
+export default function ConeChart({ bands, ariaLabel, height = 260, liveColor: LIVE = LIVE_DEFAULT }: ConeChartProps) {
     const [ref, width] = useWidth<HTMLDivElement>();
     const [active, setActive] = useState<number | null>(null);
     if (bands.length === 0) return null;
@@ -90,7 +91,7 @@ export default function ConeChart({ bands, ariaLabel, height = 260 }: ConeChartP
                 {xTicks.map((k, i) => (
                     <text key={k} x={x(k)} y={height - 8} textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}
                         className="fill-muted-foreground text-[11px] tabular-nums">
-                        {k === 0 ? 'operação 0' : k}
+                        {k === 0 ? (innerW < 320 ? '0' : 'operação 0') : k}
                     </text>
                 ))}
                 <path d={area(b => b.p5, b => b.p95)} fill={BAND} fillOpacity={0.12} />

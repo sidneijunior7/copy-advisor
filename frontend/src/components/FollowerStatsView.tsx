@@ -16,6 +16,38 @@ const signed = (value: number) => {
     return `${value > 0 ? '+' : ''}${value.toLocaleString('pt-BR', { maximumFractionDigits: digits })}`;
 };
 
+// How each asset was copied, in points
+export function FollowerSymbols({ symbols }: { symbols: FollowerStats['symbols'] }) {
+    return (
+        <Table stack>
+            <TableHeader>
+                <TableRow>
+                    <TableHead>Ativo</TableHead>
+                    <TableHead className="text-right">Cópias</TableHead>
+                    <TableHead className="text-right">Master</TableHead>
+                    <TableHead className="text-right">Seguidores</TableHead>
+                    <TableHead className="text-right">Custo na entrada</TableHead>
+                    <TableHead className="text-right">Custo na saída</TableHead>
+                    <TableHead className="text-right">Captura</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {symbols.map(r => (
+                    <TableRow key={r.symbol}>
+                        <TableCell className="font-medium">{r.symbol}</TableCell>
+                        <TableCell label="Cópias" className="text-right tabular-nums">{r.copies}</TableCell>
+                        <TableCell label="Master" className="text-right font-mono tabular-nums">{signed(r.master_points)}</TableCell>
+                        <TableCell label="Seguidores" className="text-right font-mono tabular-nums">{signed(r.follower_points)}</TableCell>
+                        <TableCell label="Custo na entrada" className="text-right font-mono tabular-nums">{signed(r.entry_cost)}</TableCell>
+                        <TableCell label="Custo na saída" className="text-right font-mono tabular-nums">{signed(r.exit_cost)}</TableCell>
+                        <TableCell label="Captura" className="text-right tabular-nums">{pct(r.capture)}</TableCell>
+                    </TableRow>
+                ))}
+            </TableBody>
+        </Table>
+    );
+}
+
 interface FollowerStatsViewProps {
     stats: FollowerStats | PublicFollowerStats;
 }
@@ -57,32 +89,7 @@ export default function FollowerStatsView({ stats }: FollowerStatsViewProps) {
             <Card title="Por ativo" icon={<Users />} flush
                 description="Média por operação, em pontos (diferença de preço). Custo positivo é um preço pior que o do Master; negativo, melhor.">
                 <div className="mt-4">
-                    <Table stack>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Ativo</TableHead>
-                                <TableHead className="text-right">Cópias</TableHead>
-                                <TableHead className="text-right">Master</TableHead>
-                                <TableHead className="text-right">Seguidores</TableHead>
-                                <TableHead className="text-right">Custo na entrada</TableHead>
-                                <TableHead className="text-right">Custo na saída</TableHead>
-                                <TableHead className="text-right">Captura</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {s.symbols.map(r => (
-                                <TableRow key={r.symbol}>
-                                    <TableCell className="font-medium">{r.symbol}</TableCell>
-                                    <TableCell label="Cópias" className="text-right tabular-nums">{r.copies}</TableCell>
-                                    <TableCell label="Master" className="text-right font-mono tabular-nums">{signed(r.master_points)}</TableCell>
-                                    <TableCell label="Seguidores" className="text-right font-mono tabular-nums">{signed(r.follower_points)}</TableCell>
-                                    <TableCell label="Custo na entrada" className="text-right font-mono tabular-nums">{signed(r.entry_cost)}</TableCell>
-                                    <TableCell label="Custo na saída" className="text-right font-mono tabular-nums">{signed(r.exit_cost)}</TableCell>
-                                    <TableCell label="Captura" className="text-right tabular-nums">{pct(r.capture)}</TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                    <FollowerSymbols symbols={s.symbols} />
                 </div>
             </Card>
         </div>
