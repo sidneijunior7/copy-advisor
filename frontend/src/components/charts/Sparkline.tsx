@@ -53,7 +53,8 @@ export default function Sparkline({ values, label, height = 40, variant = 'area'
                 {isArea && (
                     <defs>
                         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor={stroke} stopOpacity={0.28} />
+                            <stop offset="0%" stopColor={stroke} stopOpacity={0.3} />
+                            <stop offset="75%" stopColor={stroke} stopOpacity={0.04} />
                             <stop offset="100%" stopColor={stroke} stopOpacity={0} />
                         </linearGradient>
                     </defs>
@@ -71,14 +72,34 @@ export default function Sparkline({ values, label, height = 40, variant = 'area'
                     />
                 )}
                 {isArea && <path d={areaPath} fill={`url(#${gradId})`} />}
+                {isArea && (
+                    <line
+                        x1={padX}
+                        x2={width - padX}
+                        y1={height - 0.5}
+                        y2={height - 0.5}
+                        stroke="hsl(var(--border))"
+                        strokeOpacity={0.65}
+                        strokeWidth={1}
+                    />
+                )}
                 <path d={linePath} fill="none" stroke={stroke} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                {isArea && (
+                    <circle
+                        cx={x(values.length - 1)}
+                        cy={y(last)}
+                        r={6}
+                        fill={stroke}
+                        fillOpacity={0.22}
+                    />
+                )}
                 <circle
                     cx={x(values.length - 1)}
                     cy={y(last)}
-                    r={2.5}
+                    r={isArea ? 3 : 2.5}
                     fill={stroke}
-                    stroke="hsl(var(--card))"
-                    strokeWidth={1.5}
+                    stroke={isArea ? undefined : 'hsl(var(--card))'}
+                    strokeWidth={isArea ? undefined : 1.5}
                 />
             </svg>
             {edgeLabels && (
