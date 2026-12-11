@@ -30,12 +30,16 @@ export function ShowSidebarButton({ overlay, className }: { overlay?: boolean; c
     );
 }
 
-// The client's five clear destinations, matching the phone's bottom tab bar
-const CLIENT_TABS: NavItem[] = [
+// Sidebar stays focused on the 4 core areas; Minha conta lives in the sidebar footer and mobile tab bar
+const CLIENT_SIDEBAR: NavItem[] = [
     { path: '/client', label: 'Início', icon: LayoutDashboard, end: true },
     { path: '/client/licenses', label: 'Minhas cópias', icon: KeyRound, short: 'Cópias' },
     { path: '/marketplace', label: 'Explorar', icon: Store, short: 'Explorar' },
     { path: '/client/education', label: 'Ajuda e Aulas', icon: GraduationCap, short: 'Ajuda' },
+];
+
+const CLIENT_TABS: NavItem[] = [
+    ...CLIENT_SIDEBAR,
     { path: '/client/subscriptions', label: 'Minha conta', icon: User, short: 'Conta' },
 ];
 
@@ -83,7 +87,7 @@ const navByRole: Record<string, NavSection[]> = {
     CLIENT: [
         {
             title: 'Menu',
-            items: CLIENT_TABS,
+            items: CLIENT_SIDEBAR,
         },
     ],
 };
@@ -171,35 +175,38 @@ function SidebarContent({ onNavigate, onCollapse, onExpand, rail }: { onNavigate
             </nav>
 
             <div className={cn('mt-auto space-y-2 border-t border-sidebar-border', rail ? 'p-3' : 'p-4')}>
-                {user && (rail ? (
-                    <div className="flex flex-col items-center gap-2">
-                        {user.role === 'CLIENT' && (
-                            <NavLink to="/client/account" onClick={onNavigate} title="Minha conta" aria-label="Minha conta"
-                                className={({ isActive }) => cn(navLink, 'justify-center px-0 w-full', isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : navIdle)}>
-                                <User className="h-4 w-4 shrink-0" />
-                            </NavLink>
-                        )}
-                        <ThemeToggle />
-                    </div>
-                ) : (
-                    <div className="flex items-center justify-between gap-2">
-                        {user.role === 'CLIENT' ? (
-                            <NavLink to="/client/account" onClick={onNavigate}
-                                className={({ isActive }) => cn('min-w-0 flex-1 rounded-lg px-3 py-1.5 transition-colors', isActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50')}>
-                                <p className="truncate text-xs font-medium text-sidebar-foreground/90" title={user.sub}>{user.sub}</p>
-                                <p className="flex items-center gap-1 text-[11px] text-primary">
-                                    <User className="size-3" /> Minha conta
-                                </p>
-                            </NavLink>
-                        ) : (
-                            <div className="min-w-0 px-3 py-1">
-                                <p className="truncate text-xs text-sidebar-foreground/80" title={user.sub}>{user.sub}</p>
-                                <p className="text-[11px] text-sidebar-foreground/50">{roleLabels[user.role] ?? user.role}</p>
-                            </div>
-                        )}
-                        <ThemeToggle />
-                    </div>
-                ))}
+                {user && (() => {
+                    const accountActive = location.pathname.startsWith('/client/subscriptions') || location.pathname.startsWith('/client/account');
+                    return rail ? (
+                        <div className="flex flex-col items-center gap-2">
+                            {user.role === 'CLIENT' && (
+                                <NavLink to="/client/subscriptions" onClick={onNavigate} title="Minha conta" aria-label="Minha conta"
+                                    className={cn(navLink, 'justify-center px-0 w-full', accountActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : navIdle)}>
+                                    <User className={cn('h-4 w-4 shrink-0', accountActive && 'text-primary')} />
+                                </NavLink>
+                            )}
+                            <ThemeToggle />
+                        </div>
+                    ) : (
+                        <div className="flex items-center justify-between gap-2">
+                            {user.role === 'CLIENT' ? (
+                                <NavLink to="/client/subscriptions" onClick={onNavigate}
+                                    className={cn('min-w-0 flex-1 rounded-lg px-3 py-1.5 transition-colors', accountActive ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50')}>
+                                    <p className="truncate text-xs font-medium text-sidebar-foreground/90" title={user.sub}>{user.sub}</p>
+                                    <p className="flex items-center gap-1 text-[11px] text-primary">
+                                        <User className="size-3" /> Minha conta
+                                    </p>
+                                </NavLink>
+                            ) : (
+                                <div className="min-w-0 px-3 py-1">
+                                    <p className="truncate text-xs text-sidebar-foreground/80" title={user.sub}>{user.sub}</p>
+                                    <p className="text-[11px] text-sidebar-foreground/50">{roleLabels[user.role] ?? user.role}</p>
+                                </div>
+                            )}
+                            <ThemeToggle />
+                        </div>
+                    );
+                })()}
                 <button onClick={logout} title={rail ? 'Sair' : undefined} aria-label={rail ? 'Sair' : undefined}
                     className={cn(navLink, navIdle, 'w-full', rail && 'justify-center px-0')}>
                     <LogOut className="h-4 w-4 shrink-0" />

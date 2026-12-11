@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, ChevronDown, ChevronRight, Cloud, CreditCard, Monitor, Server, Store } from 'lucide-react';
+import { AlertCircle, ArrowRight, ChevronDown, ChevronRight, Cloud, CreditCard, Monitor, Server, Store } from 'lucide-react';
 import api, { type ClientLicense, type MyLicenses } from '../../api';
 import { BillingBody } from './BillingCard';
 import { HostingBillingBody } from './HostingBilling';
@@ -12,9 +12,21 @@ import { copyState, needsSetup, validityLabel } from '../../lib/clientLicense';
 import { formatMoney, hostingPriceLabel } from '../../lib/money';
 import { openBillingPortal } from '../../lib/stripe';
 import { billingFocusFrom } from '../../lib/billingLinks';
-import { cn, formatDate, parseUtc } from '../../lib/utils';
+import { formatDate, parseUtc } from '../../lib/utils';
 
 const licenseName = (l: ClientLicense) => l.portfolio.name ?? `Portfólio #${l.portfolio.id}`;
+
+const isPortfolioActive = (l: ClientLicense) =>
+    Boolean(l.billing && l.billing.renewing && !l.billing.cancel_at_period_end);
+
+const isHostingActive = (l: ClientLicense) =>
+    Boolean(l.hosting && !l.hosting.billing.exempt && l.hosting.billing.renewing && !l.hosting.billing.cancel_at_period_end);
+
+const isPortfolioCancelled = (l: ClientLicense) =>
+    Boolean(l.billing && (!l.billing.renewing || l.billing.cancel_at_period_end));
+
+const isHostingCancelled = (l: ClientLicense) =>
+    Boolean(l.hosting && !l.hosting.billing.exempt && (!l.hosting.billing.renewing || l.hosting.billing.cancel_at_period_end));
 
 export default function SubscriptionsSection() {
     const [data, setData] = useState<MyLicenses | null>(null);
@@ -36,6 +48,16 @@ export default function SubscriptionsSection() {
     const otherLicenses = licenses.filter(l => !l.billing && !(l.hosting && !l.hosting.billing.exempt));
     const hasPortal = billingLicenses.some(l => l.billing || l.hosting?.billing.status);
 
+    const activeItems = billingLicenses.filter(l => isPortfolioActive(l) || isHostingActive(l));
+    const cancelledItems = billingLicenses.filter(l => isPortfolioCancelled(l) || isHostingCancelled(l));
+    const cancelledCount = cancelledItems.reduce(
+        (acc, l) => acc + (isPortfolioCancelled(l) ? 1 : 0) + (isHostingCancelled(l) ? 1 : 0),
+        0,
+    );
+    const openCancelled = Boolean(
+        focusedSubId && cancelledItems.some(l => isPortfolioCancelled(l) && l.billing?.subscription_id === focusedSubId),
+    );
+
     let activeCount = 0;
     const totalsByCurrency: Record<string, number> = {};
     let earliestChargeMs: number | null = null;
@@ -51,8 +73,8 @@ export default function SubscriptionsSection() {
         }
     };
 
-    for (const l of billingLicenses) {
-        if (l.billing?.renewing && !l.billing.cancel_at_period_end) {
+    for (const l of activeItems) {
+        if (isPortfolioActive(l) && l.billing) {
             activeCount += 1;
             considerDate(l.billing.period_end);
             if (l.billing.plan) {
@@ -61,7 +83,7 @@ export default function SubscriptionsSection() {
                 totalsByCurrency[l.billing.plan.currency] = (totalsByCurrency[l.billing.plan.currency] ?? 0) + monthly;
             }
         }
-        if (l.hosting && !l.hosting.billing.exempt && l.hosting.billing.renewing && !l.hosting.billing.cancel_at_period_end) {
+        if (isHostingActive(l) && l.hosting) {
             activeCount += 1;
             considerDate(l.hosting.billing.period_end);
             if (data?.hosting_price) {
@@ -81,7 +103,7 @@ export default function SubscriptionsSection() {
             {data === null ? (
                 <div className="space-y-4">
                     <div className="h-24 animate-pulse rounded-2xl border border-border/60 bg-card" />
-                    <div className="h-44 animate-pulse rounded-2xl border border-border/60 bg-card" />
+                    <div className="h-40 animate-pulse rounded-2xl border border-border/60 bg-card" />
                     {failed && (
                         <p className="text-sm text-muted-foreground">Não foi possível carregar suas assinaturas.</p>
                     )}
@@ -97,65 +119,48 @@ export default function SubscriptionsSection() {
                 </div>
             ) : (
                 <>
+                    {/* Monthly Summary Strip */}
                     {billingLicenses.length > 0 && (
-                        <>
-                            {/* Single Monthly Summary Strip */}
-                            <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/80 bg-card p-5">
-                                <div className="space-y-1">
-                                    <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                                        Estimativa mensal
-                                    </p>
-                                    <p className="font-spartan text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
-                                        {formattedTotals.length > 0 ? `${formattedTotals.join(' + ')} / mês` : 'Nenhuma renovação ativa'}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {activeCount} {activeCount === 1 ? 'assinatura ativa' : 'assinaturas ativas'}
-                                        {earliestChargeRaw && ` · próxima cobrança em ${formatDate(earliestChargeRaw)}`}
-                                    </p>
-                                </div>
-                                {hasPortal && (
-                                    <Button variant="outline" onClick={openBillingPortal}>
-                                        <CreditCard /> Cartão e faturas
-                                    </Button>
-                                )}
-                            </section>
+                        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/80 bg-card p-5">
+                            <div className="space-y-1">
+                                <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                                    Estimativa mensal
+                                </p>
+                                <p className="font-spartan text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
+                                    {formattedTotals.length > 0 ? `${formattedTotals.join(' + ')} / mês` : 'Nenhuma renovação ativa'}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    {activeCount} {activeCount === 1 ? 'assinatura ativa' : 'assinaturas ativas'}
+                                    {earliestChargeRaw && ` · próxima cobrança em ${formatDate(earliestChargeRaw)}`}
+                                </p>
+                            </div>
+                            {hasPortal && (
+                                <Button variant="outline" onClick={openBillingPortal}>
+                                    <CreditCard /> Cartão e faturas
+                                </Button>
+                            )}
+                        </section>
+                    )}
 
-                            {/* Receipt-style Subscription Cards */}
-                            <div className="space-y-4">
-                                {billingLicenses.map(l => {
-                                    const hasPortfolioBilling = Boolean(l.billing);
-                                    const hasPaidHosting = Boolean(l.hosting && !l.hosting.billing.exempt);
-                                    const hasActivePaidHosting = Boolean(
-                                        l.hosting
-                                        && !l.hosting.billing.exempt
-                                        && l.hosting.billing.renewing
-                                        && !l.hosting.billing.cancel_at_period_end,
-                                    );
-                                    const canOfferHosting = !l.hosting
-                                        && data.hosting_available
-                                        && data.hosting_room
-                                        && data.hosting_price
-                                        && l.valid
-                                        && l.mt5_login != null
-                                        && !needsSetup(l);
+                    {/* Pending checkout / manager approval requests (only when pending exists) */}
+                    <MySubscriptions />
 
-                                    // Per-portfolio monthly sum when portfolio & hosting share the same currency
-                                    const cardTotals: Record<string, number> = {};
-                                    if (l.billing?.renewing && !l.billing.cancel_at_period_end && l.billing.plan) {
-                                        const amt = l.billing.plan.price * (l.billing.plan.per_contract ? l.billing.quantity : 1);
-                                        const m = l.billing.plan.days > 0 ? amt * (30 / l.billing.plan.days) : amt;
-                                        cardTotals[l.billing.plan.currency] = (cardTotals[l.billing.plan.currency] ?? 0) + m;
-                                    }
-                                    if (hasActivePaidHosting && data.hosting_price) {
-                                        const hp = data.hosting_price;
-                                        const m = hp.days > 0 ? hp.price * (30 / hp.days) : hp.price;
-                                        cardTotals[hp.currency] = (cardTotals[hp.currency] ?? 0) + m;
-                                    }
-                                    const cardKeys = Object.keys(cardTotals);
-                                    const cardMonthly = cardKeys.length === 1
-                                        ? `${formatMoney(cardTotals[cardKeys[0]], cardKeys[0])}/mês`
-                                        : null;
+                    {/* Active Subscriptions Only */}
+                    {activeItems.length > 0 ? (
+                        <div className="space-y-4">
+                            {activeItems.map(l => {
+                                const portfolioActive = isPortfolioActive(l);
+                                const hostingActive = isHostingActive(l);
+                                const canOfferHosting = !l.hosting
+                                    && data.hosting_available
+                                    && data.hosting_room
+                                    && data.hosting_price
+                                    && l.valid
+                                    && l.mt5_login != null
+                                    && !needsSetup(l);
 
+                                // Case B: Portfolio was cancelled, only Hosting remains active
+                                if (!portfolioActive && hostingActive && l.hosting) {
                                     return (
                                         <section
                                             key={l.id}
@@ -164,82 +169,147 @@ export default function SubscriptionsSection() {
                                             <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-5 py-4">
                                                 <div className="min-w-0">
                                                     <h2 className="truncate text-base font-semibold tracking-tight text-foreground">
-                                                        {licenseName(l)}
+                                                        Hospedagem na nuvem · Conta MT5 {l.mt5_login ?? '—'}
                                                     </h2>
                                                     <p className="text-xs text-muted-foreground">
-                                                        {[l.manager && `por ${l.manager}`, l.mt5_login != null && `Conta MT5 ${l.mt5_login}`]
-                                                            .filter(Boolean)
-                                                            .join(' · ') || 'Conta ainda não conectada'}
+                                                        Vinculada a {licenseName(l)}
                                                     </p>
                                                 </div>
-
-                                                <div className="flex shrink-0 items-center gap-3">
-                                                    {cardMonthly && (
-                                                        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                                                            {cardMonthly}
-                                                        </span>
-                                                    )}
-                                                    <Link
-                                                        to={`/client/licenses/${l.id}`}
-                                                        className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
-                                                    >
-                                                        Ver cópia <ChevronRight className="size-3.5" />
-                                                    </Link>
-                                                </div>
+                                                <Link
+                                                    to={`/client/licenses/${l.id}`}
+                                                    className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-primary hover:underline"
+                                                >
+                                                    Ver cópia <ChevronRight className="size-3.5" />
+                                                </Link>
                                             </header>
 
-                                            <div className="divide-y divide-border/60">
-                                                {l.billing && (
-                                                    <div className="p-5">
-                                                        <BillingBody
-                                                            id={`assinatura-${l.billing.subscription_id}`}
-                                                            focus={focusedSubId === l.billing.subscription_id ? (target?.focus ?? null) : null}
-                                                            billing={l.billing}
-                                                            onChanged={refresh}
-                                                            compact
-                                                            hidePortalButton
-                                                            licenseId={l.id}
-                                                            hasActivePaidHosting={hasActivePaidHosting}
-                                                        />
-                                                    </div>
-                                                )}
-
-                                                {hasPaidHosting && l.hosting && (
-                                                    <div className="p-5">
-                                                        <HostingBillingBody
-                                                            licenseId={l.id}
-                                                            billing={l.hosting.billing}
-                                                            price={data.hosting_price}
-                                                            onChanged={refresh}
-                                                            compact
-                                                            hidePortalButton
-                                                        />
-                                                    </div>
-                                                )}
-
-                                                {l.hosting?.billing.exempt && (
-                                                    <div className="flex items-center gap-2 px-5 py-3.5 text-xs text-muted-foreground">
-                                                        <Server className="size-3.5 text-success" />
-                                                        <span>Hospedagem na nuvem incluída, sem cobrança adicional.</span>
-                                                    </div>
-                                                )}
-
-                                                {canOfferHosting && data.hosting_price && (
-                                                    <div className={cn('flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-xs text-muted-foreground', !hasPortfolioBilling && 'border-t-0')}>
-                                                        <span className="inline-flex items-center gap-1.5">
-                                                            <Monitor className="size-3.5" /> Rodando no seu computador
-                                                        </span>
-                                                        <Link to={`/client/licenses/${l.id}?hospedar=1`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-                                                            <Cloud className="size-3.5" /> Ativar na nuvem ({hostingPriceLabel(data.hosting_price)})
-                                                        </Link>
-                                                    </div>
-                                                )}
+                                            <div className="space-y-4 p-5">
+                                                <div className="flex items-start gap-2 rounded-xl border border-warning/35 bg-warning/5 p-3 text-xs text-muted-foreground">
+                                                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
+                                                    <span>
+                                                        A assinatura de <strong className="text-foreground">{licenseName(l)}</strong> foi cancelada, mas esta hospedagem continua ativa separadamente. Cancele abaixo se não for mais usar este servidor.
+                                                    </span>
+                                                </div>
+                                                <HostingBillingBody
+                                                    licenseId={l.id}
+                                                    billing={l.hosting.billing}
+                                                    price={data.hosting_price}
+                                                    onChanged={refresh}
+                                                    compact
+                                                    hidePortalButton
+                                                />
                                             </div>
                                         </section>
                                     );
-                                })}
-                            </div>
-                        </>
+                                }
+
+                                // Case A: Active portfolio (with optional active/exempt/local hosting)
+                                const cardTotals: Record<string, number> = {};
+                                if (l.billing?.plan) {
+                                    const amt = l.billing.plan.price * (l.billing.plan.per_contract ? l.billing.quantity : 1);
+                                    const m = l.billing.plan.days > 0 ? amt * (30 / l.billing.plan.days) : amt;
+                                    cardTotals[l.billing.plan.currency] = (cardTotals[l.billing.plan.currency] ?? 0) + m;
+                                }
+                                if (hostingActive && data.hosting_price) {
+                                    const hp = data.hosting_price;
+                                    const m = hp.days > 0 ? hp.price * (30 / hp.days) : hp.price;
+                                    cardTotals[hp.currency] = (cardTotals[hp.currency] ?? 0) + m;
+                                }
+                                const cardKeys = Object.keys(cardTotals);
+                                const cardMonthly = cardKeys.length === 1
+                                    ? `${formatMoney(cardTotals[cardKeys[0]], cardKeys[0])}/mês`
+                                    : null;
+
+                                return (
+                                    <section
+                                        key={l.id}
+                                        className="overflow-hidden rounded-2xl border border-border/80 bg-card"
+                                    >
+                                        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-5 py-4">
+                                            <div className="min-w-0">
+                                                <h2 className="truncate text-base font-semibold tracking-tight text-foreground">
+                                                    {licenseName(l)}
+                                                </h2>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {[l.manager && `por ${l.manager}`, l.mt5_login != null && `Conta MT5 ${l.mt5_login}`]
+                                                        .filter(Boolean)
+                                                        .join(' · ') || 'Conta ainda não conectada'}
+                                                </p>
+                                            </div>
+
+                                            <div className="flex shrink-0 items-center gap-3">
+                                                {cardMonthly && (
+                                                    <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                                                        {cardMonthly}
+                                                    </span>
+                                                )}
+                                                <Link
+                                                    to={`/client/licenses/${l.id}`}
+                                                    className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
+                                                >
+                                                    Ver cópia <ChevronRight className="size-3.5" />
+                                                </Link>
+                                            </div>
+                                        </header>
+
+                                        <div className="divide-y divide-border/60">
+                                            {l.billing && (
+                                                <div className="p-5">
+                                                    <BillingBody
+                                                        id={`assinatura-${l.billing.subscription_id}`}
+                                                        focus={focusedSubId === l.billing.subscription_id ? (target?.focus ?? null) : null}
+                                                        billing={l.billing}
+                                                        onChanged={refresh}
+                                                        compact
+                                                        hidePortalButton
+                                                        licenseId={l.id}
+                                                        hasActivePaidHosting={hostingActive}
+                                                    />
+                                                </div>
+                                            )}
+
+                                            {hostingActive && l.hosting && (
+                                                <div className="p-5">
+                                                    <HostingBillingBody
+                                                        licenseId={l.id}
+                                                        billing={l.hosting.billing}
+                                                        price={data.hosting_price}
+                                                        onChanged={refresh}
+                                                        compact
+                                                        hidePortalButton
+                                                    />
+                                                </div>
+                                            )}
+
+                                            {l.hosting?.billing.exempt && (
+                                                <div className="flex items-center gap-2 px-5 py-3.5 text-xs text-muted-foreground">
+                                                    <Server className="size-3.5 text-success" />
+                                                    <span>Hospedagem na nuvem incluída, sem cobrança adicional.</span>
+                                                </div>
+                                            )}
+
+                                            {canOfferHosting && data.hosting_price && (
+                                                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-xs text-muted-foreground">
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                        <Monitor className="size-3.5" /> Rodando no seu computador
+                                                    </span>
+                                                    <Link to={`/client/licenses/${l.id}?hospedar=1`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                                                        <Cloud className="size-3.5" /> Ativar na nuvem ({hostingPriceLabel(data.hosting_price)})
+                                                    </Link>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </section>
+                                );
+                            })}
+                        </div>
+                    ) : billingLicenses.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/60 px-5 py-4 text-sm">
+                            <p className="text-muted-foreground">Nenhuma assinatura ativa no momento.</p>
+                            <Link to="/marketplace" className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                                Explorar portfólios <ArrowRight className="size-3.5" />
+                            </Link>
+                        </div>
                     )}
 
                     {/* Free promo accesses or manually-approved licenses */}
@@ -275,23 +345,83 @@ export default function SubscriptionsSection() {
                             </ul>
                         </section>
                     )}
+
+                    {/* Cancelled / Ended Subscriptions Submenu */}
+                    {cancelledItems.length > 0 && (
+                        <details open={openCancelled} className="group rounded-2xl border border-border/70 bg-card/50">
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                                <span>
+                                    Assinaturas canceladas{' '}
+                                    <span className="font-mono text-xs">({cancelledCount})</span>
+                                </span>
+                                <ChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180" />
+                            </summary>
+                            <div className="divide-y divide-border/60 border-t border-border/60">
+                                {cancelledItems.map(l => {
+                                    const showPortfolio = isPortfolioCancelled(l) && l.billing;
+                                    const showHosting = isHostingCancelled(l) && l.hosting;
+                                    return (
+                                        <div key={`cancelled-${l.id}`} className="space-y-4 p-5">
+                                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-sm font-semibold text-foreground">{licenseName(l)}</p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {l.mt5_login != null ? `Conta MT5 ${l.mt5_login}` : 'Sem conta conectada'}
+                                                    </p>
+                                                </div>
+                                                <Link
+                                                    to={`/client/licenses/${l.id}`}
+                                                    className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
+                                                >
+                                                    Ver cópia <ChevronRight className="size-3.5" />
+                                                </Link>
+                                            </div>
+
+                                            {showPortfolio && l.billing && (
+                                                <BillingBody
+                                                    id={`assinatura-${l.billing.subscription_id}`}
+                                                    focus={focusedSubId === l.billing.subscription_id ? (target?.focus ?? null) : null}
+                                                    billing={l.billing}
+                                                    onChanged={refresh}
+                                                    compact
+                                                    hidePortalButton
+                                                    licenseId={l.id}
+                                                />
+                                            )}
+
+                                            {showHosting && l.hosting && (
+                                                <div className={showPortfolio ? 'border-t border-border/60 pt-4' : undefined}>
+                                                    <HostingBillingBody
+                                                        licenseId={l.id}
+                                                        billing={l.hosting.billing}
+                                                        price={data.hosting_price}
+                                                        onChanged={refresh}
+                                                        compact
+                                                        hidePortalButton
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </details>
+                    )}
+
+                    {billingLicenses.length > 0 && (
+                        <details className="group rounded-2xl border border-border/70 bg-card/50">
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                                <span>Dúvidas sobre cobrança e cancelamento</span>
+                                <ChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180" />
+                            </summary>
+                            <ul className="space-y-1.5 border-t border-border/60 px-5 py-3.5 text-xs text-muted-foreground">
+                                <li>• <strong>Pausar a cópia não cancela a assinatura:</strong> para interromper cobranças, cancele o plano aqui.</li>
+                                <li>• <strong>Ao cancelar, você não perde o que já pagou:</strong> a cópia continua funcionando até o fim do período atual.</li>
+                                <li>• <strong>Portfólio e hospedagem são assinaturas independentes:</strong> se não for mais usar nenhum dos dois, cancele ambos.</li>
+                            </ul>
+                        </details>
+                    )}
                 </>
-            )}
-
-            <MySubscriptions />
-
-            {billingLicenses.length > 0 && (
-                <details className="group rounded-2xl border border-border/70 bg-card/60">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-                        <span>Dúvidas sobre cobrança e cancelamento</span>
-                        <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
-                    </summary>
-                    <ul className="space-y-1.5 border-t border-border/60 px-5 py-3.5 text-xs text-muted-foreground">
-                        <li>• <strong>Pausar a cópia não cancela a assinatura:</strong> para interromper cobranças, cancele o plano aqui.</li>
-                        <li>• <strong>Ao cancelar, você não perde o que já pagou:</strong> a cópia continua funcionando até o fim do período atual.</li>
-                        <li>• <strong>Portfólio e hospedagem são assinaturas independentes:</strong> se não for mais usar nenhum dos dois, cancele ambos.</li>
-                    </ul>
-                </details>
             )}
         </div>
     );

@@ -45,11 +45,12 @@ export default function MySubscriptions() {
         }
     };
 
-    if (!rows || rows.length === 0) return null;
+    const pending = rows?.filter(s => s.status === 'pending') ?? [];
+    if (pending.length === 0) return null;
     return (
         <Card title="Pedidos de assinatura" description="Pedidos aguardando pagamento ou aprovação do trader. Assim que confirmados, aparecem em Minhas cópias." icon={<ShoppingBag />}>
             <ul className="divide-y divide-border">
-                {rows.slice(0, 10).map(s => {
+                {pending.slice(0, 10).map(s => {
                     const status = SUBSCRIPTION_STATUS[s.status];
                     return (
                         <li key={s.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">

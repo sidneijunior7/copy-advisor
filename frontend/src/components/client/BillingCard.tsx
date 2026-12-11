@@ -161,6 +161,7 @@ export function BillingBody({
                 {billing.renewing && billing.cancel_at_period_end && (
                     <Button
                         size="sm"
+                        variant="outline"
                         loading={busy}
                         onClick={() => call('renewal', { renew: true }, 'A assinatura volta a renovar', 'Não foi possível retomar a assinatura.')}
                     >
