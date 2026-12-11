@@ -55,6 +55,16 @@ const itemVariants = {
 const cardClass =
     'group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-6 transition-[border-color,background-color,transform] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-foreground/25 active:scale-[0.988] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50';
 
+type CardSpec = {
+    to: string;
+    icon: ReactNode;
+    meta?: ReactNode;
+    title: string;
+    description: string;
+    highlight?: boolean;
+    desktopClassName?: string;
+};
+
 function HubCard({
     to,
     icon,
@@ -93,6 +103,40 @@ function HubCard({
                 </div>
             </Link>
         </motion.div>
+    );
+}
+
+function MobileCardRows({ cards, maxPerRow = 3 }: { cards: CardSpec[]; maxPerRow?: number }) {
+    const rowCount = Math.max(1, Math.ceil(cards.length / maxPerRow));
+    const perRow = Math.ceil(cards.length / rowCount);
+
+    return (
+        <div className="space-y-3.5 md:hidden">
+            {Array.from({ length: rowCount }, (_, r) => {
+                const row = cards.slice(r * perRow, (r + 1) * perRow);
+                return (
+                    <div
+                        key={r}
+                        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 scrollbar-none"
+                    >
+                        {row.map(card => (
+                            <HubCard
+                                key={card.to}
+                                to={card.to}
+                                icon={card.icon}
+                                meta={card.meta}
+                                title={card.title}
+                                description={card.description}
+                                className={cn(
+                                    'w-[78%] shrink-0 snap-start sm:w-[46%] [&>a]:min-h-[156px]',
+                                    card.highlight && '[&>a]:border-primary/35 [&>a:hover]:border-primary/60',
+                                )}
+                            />
+                        ))}
+                    </div>
+                );
+            })}
+        </div>
     );
 }
 
@@ -227,15 +271,25 @@ export default function ClientHome() {
                     <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
                     <div className="h-9 w-80 max-w-full animate-pulse rounded bg-muted" />
                 </div>
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-                        <div className="h-[168px] animate-pulse rounded-2xl border border-border/60 bg-card md:col-span-7" />
-                        <div className="h-[168px] animate-pulse rounded-2xl border border-border/60 bg-card md:col-span-5" />
+                <div className="space-y-3.5 md:hidden">
+                    <div className="-mx-4 flex gap-3 overflow-hidden px-4">
+                        <div className="h-[156px] w-[78%] shrink-0 animate-pulse rounded-2xl border border-border/60 bg-card" />
+                        <div className="h-[156px] w-[78%] shrink-0 animate-pulse rounded-2xl border border-border/60 bg-card" />
                     </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                    <div className="-mx-4 flex gap-3 overflow-hidden px-4">
+                        <div className="h-[156px] w-[78%] shrink-0 animate-pulse rounded-2xl border border-border/60 bg-card" />
+                        <div className="h-[156px] w-[78%] shrink-0 animate-pulse rounded-2xl border border-border/60 bg-card" />
+                    </div>
+                </div>
+                <div className="hidden space-y-4 md:block">
+                    <div className="grid grid-cols-12 gap-4">
+                        <div className="col-span-7 h-[168px] animate-pulse rounded-2xl border border-border/60 bg-card" />
+                        <div className="col-span-5 h-[168px] animate-pulse rounded-2xl border border-border/60 bg-card" />
+                    </div>
+                    <div className="grid grid-cols-3 gap-4">
                         <div className="h-[148px] animate-pulse rounded-2xl border border-border/60 bg-card" />
                         <div className="h-[148px] animate-pulse rounded-2xl border border-border/60 bg-card" />
-                        <div className="h-[148px] animate-pulse rounded-2xl border border-border/60 bg-card sm:col-span-2 md:col-span-1" />
+                        <div className="h-[148px] animate-pulse rounded-2xl border border-border/60 bg-card" />
                     </div>
                 </div>
             </div>
@@ -301,6 +355,134 @@ export default function ClientHome() {
     const profitMonth = data?.profit_month ?? 0;
     const currency = data?.currency ?? 'BRL';
     const hasTradesToday = (data?.trades_today ?? 0) > 0;
+
+    const leadCards: CardSpec[] = [
+        {
+            to: '/marketplace',
+            highlight: true,
+            desktopClassName: 'md:col-span-7 [&>a]:min-h-[176px] [&>a]:border-primary/35 [&>a:hover]:border-primary/60',
+            icon: <Store strokeWidth={1.6} />,
+            meta: data && data.lead_highlights.length > 0 ? (
+                <span className="font-mono text-xs text-muted-foreground">
+                    {data.lead_highlights.length} disponíveis
+                </span>
+            ) : null,
+            title: 'Contratar um portfólio',
+            description: 'Veja resultados reais, compare riscos e simule com o seu capital antes de decidir.',
+        },
+        {
+            to: nextLesson ? `/client/education/${nextLesson.id}` : '/client/education',
+            desktopClassName: 'md:col-span-5 [&>a]:min-h-[176px]',
+            icon: <GraduationCap strokeWidth={1.6} />,
+            meta: (
+                <span className="font-mono text-xs text-muted-foreground">
+                    {totalLessons > 0 ? `${watched}/${totalLessons} aulas` : 'Comece aqui'}
+                </span>
+            ),
+            title: 'Entender como funciona',
+            description: 'Aulas curtas explicando copy trade, corretora e segurança.',
+        },
+        {
+            to: '/client/education?aba=duvidas',
+            desktopClassName: '[&>a]:min-h-[136px]',
+            icon: <HelpCircle strokeWidth={1.6} />,
+            meta: <span className="text-xs text-muted-foreground">Respostas diretas</span>,
+            title: 'Tirar minhas dúvidas',
+            description: 'Conta na corretora, pausar, cancelar e como seu dinheiro fica protegido.',
+        },
+        {
+            to: '/client/account',
+            desktopClassName: '[&>a]:min-h-[136px]',
+            icon: <SlidersHorizontal strokeWidth={1.6} />,
+            meta: <span className="text-xs text-muted-foreground">Preferências</span>,
+            title: 'Configurações da conta',
+            description: 'Atualize seu WhatsApp, e-mails, aparência e dados pessoais.',
+        },
+    ];
+
+    const activeCards: CardSpec[] = [
+        {
+            to: '/client/results',
+            desktopClassName: 'md:col-span-7 [&>a]:min-h-[168px]',
+            icon: <TrendingUp strokeWidth={1.6} />,
+            meta: (
+                <div className="space-y-0.5">
+                    <p className={cn(
+                        'font-mono text-sm font-semibold tabular-nums',
+                        profitToday > 0 ? 'text-success' : profitToday < 0 ? 'text-destructive' : 'text-foreground',
+                    )}>
+                        {profitToday > 0 ? '+' : ''}{formatMoney(profitToday, currency)}
+                    </p>
+                    <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {hasTradesToday
+                            ? `hoje · 30d: ${profitMonth > 0 ? '+' : ''}${formatMoney(profitMonth, currency)}`
+                            : `30d: ${profitMonth > 0 ? '+' : ''}${formatMoney(profitMonth, currency)}`}
+                    </p>
+                </div>
+            ),
+            title: 'Ver meus resultados',
+            description: 'Acompanhe seus lucros, curva de evolução e operações fechadas.',
+        },
+        {
+            to: '/client/licenses',
+            desktopClassName: 'md:col-span-5 [&>a]:min-h-[168px]',
+            icon: <KeyRound strokeWidth={1.6} />,
+            meta: (
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground tabular-nums">
+                    <span className={cn(
+                        'size-1.5 rounded-full',
+                        copyingNow > 0 ? 'bg-success' : attentionCount > 0 ? 'bg-warning' : 'bg-muted-foreground',
+                    )} />
+                    {attentionCount > 0
+                        ? `${attentionCount} ${attentionCount === 1 ? 'precisa de ação' : 'precisam de ação'}`
+                        : data?.all_paused
+                            ? 'Pausadas'
+                            : `${copyingNow} copiando`}
+                </span>
+            ),
+            title: 'Minhas cópias',
+            description: 'Veja o status de cada conta, pause ou retome quando quiser.',
+        },
+        {
+            to: '/marketplace',
+            desktopClassName: '[&>a]:min-h-[148px]',
+            icon: <Store strokeWidth={1.6} />,
+            meta: <span className="text-xs text-muted-foreground">Catálogo</span>,
+            title: 'Contratar um portfólio',
+            description: 'Compare resultados reais e simule com o seu capital.',
+        },
+        {
+            to: '/client/subscriptions',
+            desktopClassName: '[&>a]:min-h-[148px]',
+            icon: <CreditCard strokeWidth={1.6} />,
+            meta: (
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {activeSubsCount > 0
+                        ? `${activeSubsCount} ${activeSubsCount === 1 ? 'ativa' : 'ativas'}${singleCurrencyTotal ? ` · ${singleCurrencyTotal}` : ''}`
+                        : 'Planos e faturas'}
+                </span>
+            ),
+            title: 'Assinaturas e planos',
+            description: 'Altere o tamanho da cópia, veja faturas ou cancele.',
+        },
+        {
+            to: '/client/education',
+            desktopClassName: '[&>a]:min-h-[148px]',
+            icon: <GraduationCap strokeWidth={1.6} />,
+            meta: <span className="text-xs text-muted-foreground">Aulas e FAQ</span>,
+            title: 'Ajuda e aulas',
+            description: 'Vídeos curtos e respostas diretas para o dia a dia.',
+        },
+        {
+            to: '/client/account',
+            icon: <SlidersHorizontal strokeWidth={1.6} />,
+            meta: <span className="text-xs text-muted-foreground">Preferências</span>,
+            title: 'Configurações da conta',
+            description: 'WhatsApp, notificações por e-mail, tema e privacidade.',
+        },
+    ];
+
+    const accountCard = activeCards[5];
 
     return (
         <MotionConfig reducedMotion="user">
@@ -399,53 +581,37 @@ export default function ClientHome() {
 
                 {isLead ? (
                     <>
-                        <div className="space-y-4">
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-                                <HubCard
-                                    to="/marketplace"
-                                    className="md:col-span-7 [&>a]:min-h-[176px] [&>a]:border-primary/35 [&>a:hover]:border-primary/60"
-                                    icon={<Store strokeWidth={1.6} />}
-                                    meta={
-                                        data && data.lead_highlights.length > 0 ? (
-                                            <span className="font-mono text-xs text-muted-foreground">
-                                                {data.lead_highlights.length} disponíveis
-                                            </span>
-                                        ) : null
-                                    }
-                                    title="Contratar um portfólio"
-                                    description="Veja resultados reais, compare riscos e simule com o seu capital antes de decidir."
-                                />
-                                <HubCard
-                                    to={nextLesson ? `/client/education/${nextLesson.id}` : '/client/education'}
-                                    className="md:col-span-5 [&>a]:min-h-[176px]"
-                                    icon={<GraduationCap strokeWidth={1.6} />}
-                                    meta={
-                                        <span className="font-mono text-xs text-muted-foreground">
-                                            {totalLessons > 0 ? `${watched}/${totalLessons} aulas` : 'Comece aqui'}
-                                        </span>
-                                    }
-                                    title="Entender como funciona"
-                                    description="Aulas curtas explicando copy trade, corretora e segurança."
-                                />
+                        {/* Mobile: horizontal slide rows (max 3 per row -> 2 + 2) */}
+                        <MobileCardRows cards={leadCards} maxPerRow={3} />
+
+                        {/* Desktop: Bento Grid */}
+                        <div className="hidden space-y-4 md:block">
+                            <div className="grid grid-cols-12 gap-4">
+                                {leadCards.slice(0, 2).map(card => (
+                                    <HubCard
+                                        key={card.to}
+                                        to={card.to}
+                                        icon={card.icon}
+                                        meta={card.meta}
+                                        title={card.title}
+                                        description={card.description}
+                                        className={card.desktopClassName}
+                                    />
+                                ))}
                             </div>
 
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                <HubCard
-                                    to="/client/education?aba=duvidas"
-                                    className="[&>a]:min-h-[136px]"
-                                    icon={<HelpCircle strokeWidth={1.6} />}
-                                    meta={<span className="text-xs text-muted-foreground">Respostas diretas</span>}
-                                    title="Tirar minhas dúvidas"
-                                    description="Conta na corretora, pausar, cancelar e como seu dinheiro fica protegido."
-                                />
-                                <HubCard
-                                    to="/client/account"
-                                    className="[&>a]:min-h-[136px]"
-                                    icon={<SlidersHorizontal strokeWidth={1.6} />}
-                                    meta={<span className="text-xs text-muted-foreground">Preferências</span>}
-                                    title="Configurações da conta"
-                                    description="Atualize seu WhatsApp, e-mails, aparência e dados pessoais."
-                                />
+                            <div className="grid grid-cols-2 gap-4">
+                                {leadCards.slice(2).map(card => (
+                                    <HubCard
+                                        key={card.to}
+                                        to={card.to}
+                                        icon={card.icon}
+                                        meta={card.meta}
+                                        title={card.title}
+                                        description={card.description}
+                                        className={card.desktopClassName}
+                                    />
+                                ))}
                             </div>
                         </div>
 
@@ -465,112 +631,62 @@ export default function ClientHome() {
                         </motion.div>
                     </>
                 ) : (
-                    <div className="space-y-4">
-                        {/* Primary Intent Row */}
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-                            <HubCard
-                                to="/client/results"
-                                className="md:col-span-7 [&>a]:min-h-[168px]"
-                                icon={<TrendingUp strokeWidth={1.6} />}
-                                meta={
-                                    <div className="space-y-0.5">
-                                        <p className={cn(
-                                            'font-mono text-sm font-semibold tabular-nums',
-                                            profitToday > 0 ? 'text-success' : profitToday < 0 ? 'text-destructive' : 'text-foreground',
-                                        )}>
-                                            {profitToday > 0 ? '+' : ''}{formatMoney(profitToday, currency)}
-                                        </p>
-                                        <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                                            {hasTradesToday
-                                                ? `hoje · 30d: ${profitMonth > 0 ? '+' : ''}${formatMoney(profitMonth, currency)}`
-                                                : `30d: ${profitMonth > 0 ? '+' : ''}${formatMoney(profitMonth, currency)}`}
-                                        </p>
-                                    </div>
-                                }
-                                title="Ver meus resultados"
-                                description="Acompanhe seus lucros, curva de evolução e operações fechadas."
-                            />
+                    <>
+                        {/* Mobile: horizontal slide rows (max 3 per row -> 3 + 3) */}
+                        <MobileCardRows cards={activeCards} maxPerRow={3} />
 
-                            <HubCard
-                                to="/client/licenses"
-                                className="md:col-span-5 [&>a]:min-h-[168px]"
-                                icon={<KeyRound strokeWidth={1.6} />}
-                                meta={
-                                    <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground tabular-nums">
-                                        <span className={cn(
-                                            'size-1.5 rounded-full',
-                                            copyingNow > 0 ? 'bg-success' : attentionCount > 0 ? 'bg-warning' : 'bg-muted-foreground',
-                                        )} />
-                                        {attentionCount > 0
-                                            ? `${attentionCount} ${attentionCount === 1 ? 'precisa de ação' : 'precisam de ação'}`
-                                            : data?.all_paused
-                                                ? 'Pausadas'
-                                                : `${copyingNow} copiando`}
-                                    </span>
-                                }
-                                title="Minhas cópias"
-                                description="Veja o status de cada conta, pause ou retome quando quiser."
-                            />
-                        </div>
-
-                        {/* Secondary Intent Row */}
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-                            <HubCard
-                                to="/marketplace"
-                                className="[&>a]:min-h-[148px]"
-                                icon={<Store strokeWidth={1.6} />}
-                                meta={<span className="text-xs text-muted-foreground">Catálogo</span>}
-                                title="Contratar um portfólio"
-                                description="Compare resultados reais e simule com o seu capital."
-                            />
-
-                            <HubCard
-                                to="/client/subscriptions"
-                                className="[&>a]:min-h-[148px]"
-                                icon={<CreditCard strokeWidth={1.6} />}
-                                meta={
-                                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                        {activeSubsCount > 0
-                                            ? `${activeSubsCount} ${activeSubsCount === 1 ? 'ativa' : 'ativas'}${singleCurrencyTotal ? ` · ${singleCurrencyTotal}` : ''}`
-                                            : 'Planos e faturas'}
-                                    </span>
-                                }
-                                title="Assinaturas e planos"
-                                description="Altere o tamanho da cópia, veja faturas ou cancele."
-                            />
-
-                            <HubCard
-                                to="/client/education"
-                                className="sm:col-span-2 md:col-span-1 [&>a]:min-h-[148px]"
-                                icon={<GraduationCap strokeWidth={1.6} />}
-                                meta={<span className="text-xs text-muted-foreground">Aulas e FAQ</span>}
-                                title="Ajuda e aulas"
-                                description="Vídeos curtos e respostas diretas para o dia a dia."
-                            />
-                        </div>
-
-                        {/* Subtle Account Settings Strip */}
-                        <motion.div variants={itemVariants}>
-                            <Link
-                                to="/client/account"
-                                className="group flex items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card/60 px-6 py-4 transition-[border-color,background-color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:border-foreground/25 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                            >
-                                <div className="flex min-w-0 items-center gap-3.5">
-                                    <SlidersHorizontal
-                                        className="size-[18px] shrink-0 text-muted-foreground transition-colors duration-300 group-hover:text-foreground"
-                                        strokeWidth={1.6}
+                        {/* Desktop: Bento Grid + Account Strip */}
+                        <div className="hidden space-y-4 md:block">
+                            <div className="grid grid-cols-12 gap-4">
+                                {activeCards.slice(0, 2).map(card => (
+                                    <HubCard
+                                        key={card.to}
+                                        to={card.to}
+                                        icon={card.icon}
+                                        meta={card.meta}
+                                        title={card.title}
+                                        description={card.description}
+                                        className={card.desktopClassName}
                                     />
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-semibold text-foreground">Configurações da conta</p>
-                                        <p className="truncate text-xs text-muted-foreground">
-                                            WhatsApp, notificações por e-mail, tema e privacidade
-                                        </p>
+                                ))}
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-4">
+                                {activeCards.slice(2, 5).map(card => (
+                                    <HubCard
+                                        key={card.to}
+                                        to={card.to}
+                                        icon={card.icon}
+                                        meta={card.meta}
+                                        title={card.title}
+                                        description={card.description}
+                                        className={card.desktopClassName}
+                                    />
+                                ))}
+                            </div>
+
+                            <motion.div variants={itemVariants}>
+                                <Link
+                                    to={accountCard.to}
+                                    className="group flex items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card/60 px-6 py-4 transition-[border-color,background-color] duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:border-foreground/25 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                                >
+                                    <div className="flex min-w-0 items-center gap-3.5">
+                                        <SlidersHorizontal
+                                            className="size-[18px] shrink-0 text-muted-foreground transition-colors duration-300 group-hover:text-foreground"
+                                            strokeWidth={1.6}
+                                        />
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-foreground">{accountCard.title}</p>
+                                            <p className="truncate text-xs text-muted-foreground">
+                                                {accountCard.description}
+                                            </p>
+                                        </div>
                                     </div>
-                                </div>
-                                <ArrowRight className="size-4 shrink-0 text-muted-foreground/70 transition-transform duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1 group-hover:text-foreground" />
-                            </Link>
-                        </motion.div>
-                    </div>
+                                    <ArrowRight className="size-4 shrink-0 text-muted-foreground/70 transition-transform duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1 group-hover:text-foreground" />
+                                </Link>
+                            </motion.div>
+                        </div>
+                    </>
                 )}
             </motion.div>
         </MotionConfig>
