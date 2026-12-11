@@ -402,7 +402,7 @@ export function TermsPage() {
                     <li><strong>O mercado é volátil</strong> e pode mudar depressa, sobretudo em períodos de instabilidade.</li>
                     <li><strong>Resultados passados não garantem resultados futuros.</strong> Os números exibidos e as simulações do checkout são históricos, anteriores a custos como corretagem, emolumentos, slippage e a mensalidade.</li>
                     <li><strong>Cada portfólio tem os seus riscos.</strong> A página do portfólio mostra o histórico registrado na plataforma, a maior queda e o capital sugerido pelo trader. Leia antes de assinar.</li>
-                    <li><strong>A ordem em que os portfólios aparecem não é recomendação.</strong> A ordem padrão do catálogo é uma conta: o retorno dos últimos 90 dias dividido pela maior queda do período. Você pode ordenar por outros critérios, e os destaques do painel são os portfólios publicados mais recentemente.</li>
+                    <li><strong>A ordem em que os portfólios aparecem não é recomendação.</strong> A ordem padrão do catálogo é uma conta: o retorno dos últimos 12 meses dividido pela maior queda do período. Você pode ordenar por outros critérios, e os destaques do painel são os portfólios publicados mais recentemente.</li>
                 </List>
             </Section>
 

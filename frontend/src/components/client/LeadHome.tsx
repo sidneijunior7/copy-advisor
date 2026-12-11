@@ -129,7 +129,7 @@ export default function LeadHome({ highlights, onClaimed }: { highlights: Public
                     <div className="flex items-end justify-between gap-3">
                         <div>
                             <h2 className="text-xl font-bold tracking-tight">Portfólios disponíveis</h2>
-                            <p className="text-xs text-muted-foreground">O resultado real dos últimos 90 dias</p>
+                            <p className="text-xs text-muted-foreground">O resultado real dos últimos 12 meses</p>
                         </div>
                         <Link to="/marketplace" onClick={shortcut('all_portfolios')} className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline">
                             Ver todos <ArrowRight className="size-4" />
@@ -146,7 +146,7 @@ export default function LeadHome({ highlights, onClaimed }: { highlights: Public
                                 <p className="text-xs text-muted-foreground">por {l.manager.name}</p>
                                 <div className="my-3 space-y-2 border-y border-border py-2 text-xs">
                                     <div className="flex justify-between">
-                                        <span className="text-muted-foreground">Retorno 90d</span>
+                                        <span className="text-muted-foreground">Retorno 12m</span>
                                         <span className={cn('font-semibold', (l.stats.return_pct ?? 0) >= 0 ? 'text-success' : 'text-destructive')}>
                                             {(l.stats.return_pct ?? 0) > 0 ? '+' : ''}{l.stats.return_pct?.toFixed(1) ?? '—'}%
                                         </span>

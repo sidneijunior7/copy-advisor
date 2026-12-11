@@ -102,12 +102,12 @@ function SubscribeBox({ listing, copiers, mine }: { listing: PublicListing; copi
 
 const pct = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
 
-// The numbers that sell, above the fold: the same 90 days as the catalog card
+// The numbers that sell, above the fold: the same 12 months as the catalog card
 function Headline({ listing }: { listing: PublicListing }) {
     const { return_pct, max_drawdown_pct, trades, curve } = listing.stats;
     const risk = riskOf(max_drawdown_pct);
     return (
-        <div className="space-y-3 rounded-lg border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border bg-card p-5">
             {risk && (
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <Badge variant={risk.variant}>Risco {risk.label.toLowerCase()}</Badge> {risk.hint}.
@@ -115,21 +115,29 @@ function Headline({ listing }: { listing: PublicListing }) {
             )}
             <dl className="grid grid-cols-3 gap-3">
                 <div>
-                    <dt className="text-xs text-muted-foreground">Retorno 90 dias</dt>
-                    <dd className={cn('text-2xl font-bold sm:text-3xl', (return_pct ?? 0) > 0 && 'text-success', (return_pct ?? 0) < 0 && 'text-destructive')}>
+                    <dt className="text-xs text-muted-foreground">Retorno · 12 meses</dt>
+                    <dd className={cn('font-mono text-2xl font-bold tabular-nums sm:text-3xl', (return_pct ?? 0) > 0 && 'text-success', (return_pct ?? 0) < 0 && 'text-destructive')}>
                         {pct(return_pct)}
                     </dd>
                 </div>
                 <div>
                     <dt className="text-xs text-muted-foreground">Maior queda</dt>
-                    <dd className="text-2xl font-bold sm:text-3xl">{max_drawdown_pct == null ? '—' : pct(-max_drawdown_pct)}</dd>
+                    <dd className={cn('font-mono text-2xl font-bold tabular-nums sm:text-3xl', max_drawdown_pct != null && max_drawdown_pct > 0 && 'text-warning')}>
+                        {max_drawdown_pct == null ? '—' : pct(-max_drawdown_pct)}
+                    </dd>
                 </div>
                 <div>
                     <dt className="text-xs text-muted-foreground">Operações</dt>
-                    <dd className="text-2xl font-bold sm:text-3xl">{trades}</dd>
+                    <dd className="font-mono text-2xl font-bold tabular-nums sm:text-3xl">{trades.toLocaleString('pt-BR')}</dd>
                 </div>
             </dl>
-            <Sparkline values={curve} label={`Resultado acumulado de ${listing.title} em 90 dias`} height={72} />
+            <Sparkline
+                values={curve}
+                label={`Resultado acumulado de ${listing.title} em 12 meses`}
+                height={72}
+                variant="area"
+                edgeLabels={['Início', 'Hoje']}
+            />
         </div>
     );
 }
@@ -141,7 +149,7 @@ export default function ListingPage() {
     const [listing, setListing] = useState<PublicListing | null>(null);
     const [mine, setMine] = useState<ClientLicense | null>(null);
     const [missing, setMissing] = useState(false);
-    const [days, setDays] = useState(90);
+    const [days, setDays] = useState(365);
     const [stats, setStats] = useState<PortfolioPerformance | null>(null);
     const [followers, setFollowers] = useState<PublicFollowerStats | null>(null);
     const [backtestView, setBacktestView] = useState<BacktestView | null>(null);

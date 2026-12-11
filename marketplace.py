@@ -28,7 +28,7 @@ import performance
 MARKETS = ("B3", "Forex", "Cripto", "Índices", "Commodities")
 BROKERS = ("XP", "Clear", "Rico", "Genial", "other", "none")
 BrokerChoice = Literal["XP", "Clear", "Rico", "Genial", "other", "none"]
-PUBLIC_DAYS = 90  # The period the catalog shows
+PUBLIC_DAYS = 365  # The period the catalog shows (rolling 12 months)
 SIMULATION_DAYS = 180  # The default period for the checkout contract simulator
 CACHE_SECONDS = 300  # Public performance is computed at most this often per listing and period
 MAX_PENDING_PER_CLIENT = 10
