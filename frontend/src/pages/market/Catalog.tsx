@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Filter, Store } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Filter, Store } from 'lucide-react';
 import api, { MARKETS, type PublicListing } from '../../api';
 import Sparkline from '../../components/charts/Sparkline';
 import EmptyState from '../../components/EmptyState';
-import SlideRow from '../../components/SlideRow';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Faq, HowItWorks } from '../../components/market/HowItWorks';
 import { useAuth } from '../../context/AuthContext';
-import { riskOf } from '../../lib/risk';
 import { IconSelect } from '../../components/ui/Field';
 import { formatMoney, periodLabel } from '../../lib/money';
 import { Skeleton } from './checkout/parts';
@@ -58,14 +56,13 @@ function CardPrice({ l }: { l: PublicListing }) {
 }
 
 function ListingCard({ l, perLot = false }: { l: PublicListing; perLot?: boolean }) {
-    const risk = riskOf(l.stats.max_drawdown_pct);
     const hasPrefix = (l.plans?.some(p => p.per_contract) || (l.plans?.length ?? 0) > 1) && l.price != null && l.price > 0;
-    const priceHeading = `${l.default_days === 30 ? 'Mensalidade' : 'Assinatura'}${hasPrefix ? ' · a partir de' : ''}`;
+    const priceHeading = hasPrefix ? 'A partir de' : (l.default_days === 30 ? 'Mensalidade' : 'Assinatura');
 
     return (
         <Link
             to={`/marketplace/${l.slug}`}
-            className="group flex flex-col rounded-2xl border border-border/80 bg-card p-5 sm:p-6 transition-all duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:border-primary/40 hover:shadow-md md:hover:-translate-y-0.5"
+            className="group flex cursor-pointer flex-col rounded-2xl border border-border/80 bg-card p-5 transition-all duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:border-primary/45 hover:shadow-md md:hover:-translate-y-0.5"
         >
             <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
@@ -85,22 +82,22 @@ function ListingCard({ l, perLot = false }: { l: PublicListing; perLot?: boolean
                 )}
             </div>
 
-            <h3 className="mt-3.5 font-spartan text-xl font-bold leading-snug tracking-tight text-foreground">
+            <h3 className="mt-3 font-spartan text-lg font-bold leading-snug tracking-tight text-foreground sm:text-xl">
                 {l.title}
             </h3>
             <p className="mt-0.5 text-xs text-muted-foreground">Por {l.manager.name}</p>
-            <p className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-[13px] leading-relaxed text-muted-foreground">
+            <p className="mt-2 line-clamp-2 min-h-[2.25rem] text-[13px] leading-snug text-muted-foreground">
                 {l.summary ?? ''}
             </p>
 
-            <div className="my-4 border-t border-border/60" />
+            <div className="my-3.5 border-t border-border/60" />
 
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
                 <div title="Retorno acumulado nos últimos 12 meses">
-                    <dt className="text-xs text-muted-foreground">Retorno · 12 meses</dt>
+                    <dt className="whitespace-nowrap text-xs text-muted-foreground">Retorno · 12 meses</dt>
                     <dd
                         className={cn(
-                            'mt-1 font-mono text-2xl font-semibold tracking-tight tabular-nums',
+                            'mt-0.5 font-mono text-2xl font-semibold tracking-tight tabular-nums',
                             (l.stats.return_pct ?? 0) > 0 && 'text-success',
                             (l.stats.return_pct ?? 0) < 0 && 'text-destructive',
                         )}
@@ -109,10 +106,10 @@ function ListingCard({ l, perLot = false }: { l: PublicListing; perLot?: boolean
                     </dd>
                 </div>
                 <div title="Drawdown máximo: maior queda do topo ao fundo nos últimos 12 meses">
-                    <dt className="text-xs text-muted-foreground">Maior queda</dt>
+                    <dt className="whitespace-nowrap text-xs text-muted-foreground">Maior queda</dt>
                     <dd
                         className={cn(
-                            'mt-1 font-mono text-2xl font-semibold tracking-tight tabular-nums',
+                            'mt-0.5 font-mono text-2xl font-semibold tracking-tight tabular-nums',
                             l.stats.max_drawdown_pct != null && l.stats.max_drawdown_pct > 0
                                 ? 'text-warning'
                                 : 'text-muted-foreground',
@@ -140,52 +137,38 @@ function ListingCard({ l, perLot = false }: { l: PublicListing; perLot?: boolean
                 )}
             </dl>
 
-            <div className="mt-3.5 flex items-center justify-between gap-2">
-                {risk ? (
-                    <Badge variant={risk.variant} title={risk.hint} className="rounded-md px-2.5 py-0.5 text-[11px] font-medium">
-                        Risco {risk.label.toLowerCase()}
-                    </Badge>
-                ) : (
-                    <span />
-                )}
-                <span className="text-xs tabular-nums text-muted-foreground">
-                    {l.stats.trades.toLocaleString('pt-BR')} {l.stats.trades === 1 ? 'operação' : 'operações'}
-                </span>
-            </div>
-
-            <div className="mt-5">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-semibold text-foreground">Evolução do patrimônio</span>
-                    <span className="text-[11px] text-muted-foreground">12 meses</span>
+            <div className="mt-4">
+                <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                    <span className="whitespace-nowrap text-sm font-semibold text-foreground">
+                        Evolução do patrimônio
+                    </span>
+                    <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                        {l.stats.trades.toLocaleString('pt-BR')} {l.stats.trades === 1 ? 'operação' : 'operações'}
+                    </span>
                 </div>
                 <Sparkline
                     values={l.stats.curve}
                     label={`Evolução do patrimônio de ${l.title} nos últimos 12 meses`}
-                    height={64}
+                    height={56}
                     variant="area"
                     edgeLabels={['Início', 'Hoje']}
                 />
             </div>
 
-            <div className="mt-auto pt-4">
-                <div className="flex items-end justify-between gap-3 border-t border-border/60 pt-4">
+            <div className="mt-auto pt-3.5">
+                <div className="flex items-end justify-between gap-3 border-t border-border/60 pt-3.5">
                     <div className="min-w-0">
-                        <p className="text-[11px] text-muted-foreground">{priceHeading}</p>
+                        <p className="whitespace-nowrap text-[11px] text-muted-foreground">{priceHeading}</p>
                         <CardPrice l={l} />
                     </div>
                     {l.min_capital != null && l.min_capital > 0 && (
                         <div className="shrink-0 text-right">
-                            <p className="text-[11px] text-muted-foreground">Capital mínimo</p>
-                            <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
+                            <p className="whitespace-nowrap text-[11px] text-muted-foreground">Capital mínimo</p>
+                            <p className="mt-0.5 whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-foreground">
                                 {formatMoney(l.min_capital, l.currency)}
                             </p>
                         </div>
                     )}
-                </div>
-
-                <div className="mt-4 flex items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2 text-xs font-medium text-muted-foreground transition-all duration-200 group-hover:border-primary/35 group-hover:bg-primary/10 group-hover:text-primary">
-                    <span>Ver detalhes e simular</span>
-                    <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </div>
             </div>
         </Link>
@@ -212,8 +195,8 @@ function PillSelect({ icon, label, active, children, ...props }: SelectHTMLAttri
     );
 }
 
-// A row of one market that slides sideways at any width; arrows from md up, where not everyone swipes
-function Shelf({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+// Horizontal sliding row: shows 3 full cards + 25% of the 4th card on desktop so scrolling is unmistakable
+function Shelf({ title, count, children }: { title?: string; count: number; children: ReactNode }) {
     const row = useRef<HTMLDivElement>(null);
     const [edges, setEdges] = useState({ start: true, end: false });
     const update = () => {
@@ -228,26 +211,33 @@ function Shelf({ title, count, children }: { title: string; count: number; child
         observer.observe(el);
         return () => observer.disconnect();
     }, [count]);
-    const scroll = (direction: number) => row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.9, behavior: 'smooth' });
+    const scroll = (direction: number) => row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.85, behavior: 'smooth' });
+    const canScroll = !(edges.start && edges.end);
     return (
-        <section className="space-y-3" aria-label={title}>
-            <div className="flex items-center justify-between gap-3">
-                <h2 className="text-lg font-semibold">
-                    {title} <span className="text-sm font-normal text-muted-foreground">{count}</span>
-                </h2>
-                <div className="hidden gap-1 md:flex">
-                    <Button type="button" size="icon" variant="outline" disabled={edges.start} onClick={() => scroll(-1)} aria-label={`Voltar em ${title}`}>
-                        <ChevronLeft />
-                    </Button>
-                    <Button type="button" size="icon" variant="outline" disabled={edges.end} onClick={() => scroll(1)} aria-label={`Avançar em ${title}`}>
-                        <ChevronRight />
-                    </Button>
+        <section className="space-y-3" aria-label={title ?? 'Portfólios para copiar'}>
+            {(title || canScroll) && (
+                <div className={cn('flex items-center gap-3', title ? 'justify-between' : 'justify-end')}>
+                    {title && (
+                        <h2 className="text-lg font-semibold">
+                            {title} <span className="text-sm font-normal text-muted-foreground">{count}</span>
+                        </h2>
+                    )}
+                    {canScroll && (
+                        <div className="hidden gap-1 md:flex">
+                            <Button type="button" size="icon" variant="outline" disabled={edges.start} onClick={() => scroll(-1)} aria-label={`Voltar em ${title ?? 'portfólios'}`}>
+                                <ChevronLeft />
+                            </Button>
+                            <Button type="button" size="icon" variant="outline" disabled={edges.end} onClick={() => scroll(1)} aria-label={`Avançar em ${title ?? 'portfólios'}`}>
+                                <ChevronRight />
+                            </Button>
+                        </div>
+                    )}
                 </div>
-            </div>
+            )}
             <div
                 ref={row}
                 onScroll={update}
-                className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-5 overflow-x-auto px-4 py-1 scrollbar-none [&>*]:shrink-0 [&>*]:snap-start [&>*]:w-[86%] sm:[&>*]:w-[47%] lg:[&>*]:w-[31.5%] 2xl:[&>*]:w-[23.8%]"
+                className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-5 overflow-x-auto px-4 py-1.5 scrollbar-none lg:mx-0 lg:scroll-px-0 lg:px-0 [&>*]:shrink-0 [&>*]:snap-start [&>*]:w-[85%] sm:[&>*]:w-[62%] md:[&>*]:w-[calc((100%_-_2.5rem)/2.25)] lg:[&>*]:w-[calc((100%_-_3.75rem)/3.25)]"
             >
                 {children}
             </div>
@@ -322,8 +312,8 @@ export default function Catalog() {
 
             {listings === null ? (
                 failed ? <p className="text-sm text-muted-foreground">Não foi possível carregar os portfólios.</p> : (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Carregando os portfólios">
-                        {[0, 1, 2].map(i => <Skeleton key={i} className="h-[430px] rounded-2xl" />)}
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Carregando os portfólios">
+                        {[0, 1, 2].map(i => <Skeleton key={i} className="h-[350px] rounded-2xl" />)}
                     </div>
                 )
             ) : shown.length === 0 ? (
@@ -339,10 +329,9 @@ export default function Catalog() {
                     ))}
                 </div>
             ) : (
-                // A few portfolios: they slide on phones, a grid from md up
-                <SlideRow wide className="md:grid-cols-2 md:gap-5 lg:grid-cols-3 2xl:grid-cols-4">
+                <Shelf count={shown.length}>
                     {shown.map(l => <ListingCard key={l.slug} l={l} perLot={sort === 'perLot'} />)}
-                </SlideRow>
+                </Shelf>
             )}
 
             {!user && <Faq />}
