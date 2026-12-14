@@ -163,9 +163,13 @@ def _parse_yahoo_chart(payload: dict) -> Tuple[Optional[float], Optional[float]]
             return None, None
         meta = results[0].get("meta") or {}
         price = meta.get("regularMarketPrice")
-        prev = meta.get("chartPreviousClose") or meta.get("previousClose")
         if not isinstance(price, (int, float)):
             return None, None
+        # The day's change is against the session before the last bar. chartPreviousClose is the close before the
+        # whole range (5 days back), so it turned a daily change into a five-day one
+        closes = [c for c in ((results[0].get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+                  if isinstance(c, (int, float))]
+        prev = closes[-2] if len(closes) >= 2 else (meta.get("chartPreviousClose") or meta.get("previousClose"))
         price_f = round(float(price), 2)
         if isinstance(prev, (int, float)) and prev > 0:
             change = round(((float(price) - float(prev)) / float(prev)) * 100, 2)

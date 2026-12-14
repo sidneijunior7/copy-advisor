@@ -24,6 +24,16 @@ def test_parse_yahoo_chart_valid_and_invalid():
     assert market_pulse._parse_yahoo_chart({"chart": {"result": []}}) == (None, None)
 
 
+def test_parse_yahoo_chart_change_is_against_the_previous_session():
+    payload = {"chart": {"result": [{
+        "meta": {"regularMarketPrice": 163840.14, "chartPreviousClose": 168867.0},
+        "indicators": {"quote": [{"close": [167726.0, 165566.0, 165174.0, None, 163840.14]}]},
+    }]}}
+    price, change = market_pulse._parse_yahoo_chart(payload)
+    assert price == 163840.14
+    assert change == -0.81  # Not -2.97, which is against the close before the 5 days
+
+
 def test_session_status_open_pre_and_weekend():
     b3 = next(ex for ex in market_pulse.EXCHANGES if ex["code"] == "B3")
     # Wednesday 14:00 UTC -> 11:00 BRT (B3 open 10:00-17:55)

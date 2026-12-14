@@ -34,6 +34,7 @@ import { formatMoney } from '../../lib/money';
 import { apiError, cn, formatDate } from '../../lib/utils';
 
 const POLL_MS = 15_000;
+const WIDGETS_POLL_MS = 180_000; // The server caches quotes for 3 minutes
 type MobileWidgetTab = 'top' | 'news' | 'map';
 
 export default function ClientDashboard() {
@@ -85,7 +86,8 @@ export default function ClientDashboard() {
 
     useEffect(() => {
         let active = true;
-        api.get<ClientResultsWidgets>('/me/results-widgets')
+        // Quotes and sessions (open/closed) are computed when asked: without polling they froze at page load
+        const loadWidgets = () => api.get<ClientResultsWidgets>('/me/results-widgets')
             .then(res => {
                 if (active) setWidgets(res.data);
             })
@@ -93,8 +95,11 @@ export default function ClientDashboard() {
             .finally(() => {
                 if (active) setWidgetsLoading(false);
             });
+        loadWidgets();
+        const timer = window.setInterval(loadWidgets, WIDGETS_POLL_MS);
         return () => {
             active = false;
+            window.clearInterval(timer);
         };
     }, [reload]);
 

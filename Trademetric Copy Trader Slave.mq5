@@ -5,8 +5,8 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Trademetric Inc."
 #property link "https://www.trademetric.com.br"
-#property version "4.05"
-#define VERSAO "4.05"
+#property version "4.06"
+#define VERSAO "4.06"
 
 #include "Include/TDM/WsClient.mqh"
 #include <Trade\Trade.mqh>
@@ -724,6 +724,17 @@ bool FecharTudo(int c) {
     ulong ticket = TicketDaPosicao(vinculos[i].pos);
     if (ticket > 0 && !FecharTicket(uid, ticket, 0, "CLOSE"))
       return false;
+    // A posição já tinha fechado aqui (SL/TP no mesmo nível do master): se
+    // AtualizarVinculos ainda não a viu, o resultado dela seria perdido
+    if (ticket == 0) {
+      int reason = MotivoFechamento(vinculos[i].pos);
+      if (reason < 0) {
+        Sleep(250); // O histórico demora a receber o negócio de saída
+        reason = MotivoFechamento(vinculos[i].pos);
+      }
+      if (reason >= 0 && reason != DEAL_REASON_EXPERT)
+        ReportarFechamentoExterno(uid, vinculos[i].pos, 1.0);
+    }
     RemoverVinculo(i);
   }
   return true;

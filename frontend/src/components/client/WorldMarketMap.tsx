@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { geoCircle, geoGraticule10, geoNaturalEarth1, geoPath } from 'd3-geo';
 import { Globe2 } from 'lucide-react';
 import { feature } from 'topojson-client';
@@ -82,7 +82,11 @@ export default function WorldMarketMap({
     compact?: boolean;
 }) {
     const [selectedCode, setSelectedCode] = useState<string | null>(null);
-    const [minuteKey] = useState(() => Math.floor(Date.now() / 60_000));
+    const [minuteKey, setMinuteKey] = useState(() => Math.floor(Date.now() / 60_000));
+    useEffect(() => {
+        const timer = window.setInterval(() => setMinuteKey(Math.floor(Date.now() / 60_000)), 60_000); // Night shadow
+        return () => window.clearInterval(timer);
+    }, []);
 
     const nightPath = useMemo(() => nightHemispherePath(new Date(minuteKey * 60_000)), [minuteKey]);
 
