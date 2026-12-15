@@ -410,6 +410,13 @@ def mine(db: Session, user: models.User, now: datetime.datetime) -> List[dict]:
              "listing": {"slug": s.listing.slug, "title": s.listing.title}} for s in sims]
 
 
+def has_portfolio(db: Session, user: models.User, listing: models.Listing) -> bool:
+    """Whether the client has this portfolio in a Conta Simulação, running or finished. The trades are shown only to
+    who does."""
+    return (db.query(models.Simulation.id)
+            .filter(models.Simulation.user_id == user.id, models.Simulation.listing_id == listing.id).first()) is not None
+
+
 def own(db: Session, user: models.User, sim_id: int) -> models.Simulation:
     sim = db.get(models.Simulation, sim_id)
     if sim is None or sim.user_id != user.id:

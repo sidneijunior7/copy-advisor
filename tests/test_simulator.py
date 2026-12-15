@@ -316,12 +316,19 @@ def test_the_replay_is_the_last_month_of_history_by_unit(client):
     now = datetime.datetime.utcnow()
     trade(manager_id, portfolio_id, strategy_id, 1, now - datetime.timedelta(days=5), now - datetime.timedelta(days=4), profit=120)
     trade(manager_id, portfolio_id, strategy_id, 2, now - datetime.timedelta(days=3), now - datetime.timedelta(days=2), profit=-40)
-    r = client.get(f"/api/marketplace/{listing['slug']}/replay")
+    url = f"/api/marketplace/{listing['slug']}/replay"
+    assert client.get(url).status_code in (401, 403)  # Not public: no login, no trades
+    headers, user_id = new_client(client)
+    assert client.get(url, headers=headers).status_code == 403  # Registered, but without the portfolio in a simulation
+    begin(user_id, listing, now=now)
+    r = client.get(url, headers=headers)
     assert r.status_code == 200
     body = r.json()
     assert body["days"] == 30 and [t["result"] for t in body["trades"]] == [120, -40]
     assert body["net"] == 80 and body["max_drawdown"] == 40
-    assert client.get("/api/marketplace/nao-existe/replay").status_code == 404
+    assert client.get("/api/marketplace/nao-existe/replay", headers=headers).status_code == 404
+    other_headers, _ = new_client(client, with_cpf=True)
+    assert client.get(url, headers=other_headers).status_code == 403  # Another client's simulation does not open it
 
 
 def test_the_funnel_knows_where_the_client_is_and_the_day_closes_for_whatsapp(client, monkeypatch):

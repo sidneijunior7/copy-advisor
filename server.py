@@ -2181,9 +2181,14 @@ def get_marketplace_simulation(slug: str, days: int = marketplace.SIMULATION_DAY
 # --- The Ambiente de Testes (simulator.py): the client's Conta Simulação ---
 
 @app.get("/api/marketplace/{slug}/replay")
-def get_marketplace_replay(slug: str, db: Session = Depends(get_db)):
-    """The last month of the portfolio's history, trade by trade, for the replay that opens the Ambiente de Testes."""
-    return simulator.replay(db, published_listing(slug, db), datetime.datetime.utcnow())
+def get_marketplace_replay(slug: str, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The last month of the portfolio's history, trade by trade, for the replay that opens the Ambiente de Testes. Only
+    for a registered client who has this portfolio in a Conta Simulação: the trades are not public."""
+    client_only(current_user)
+    listing = published_listing(slug, db)
+    if not simulator.has_portfolio(db, current_user, listing):
+        raise HTTPException(status_code=403, detail="Comece o Ambiente de Testes deste portfólio para ver as operações")
+    return simulator.replay(db, listing, datetime.datetime.utcnow())
 
 def simulator_call(fn, *args):
     try:
