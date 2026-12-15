@@ -30,6 +30,7 @@ import models
 import performance
 
 SIM_DAYS = 30
+MAX_ACTIVE = 5  # Simulations running at once for one client, each in a different portfolio
 BRASILIA = datetime.timedelta(hours=-3)  # Brazil has no daylight saving time now
 BOOK_SECONDS = 60
 BOOK_DAYS = SIM_DAYS + 5  # What the shared book holds: a simulation started inside it reads from memory
@@ -188,10 +189,9 @@ def usable_plan(listing: models.Listing) -> Optional[models.ListingPlan]:
     return plans[0] if plans and plans[0].per_contract else None
 
 
-def active_of(db: Session, user: models.User, now: datetime.datetime) -> Optional[models.Simulation]:
+def active_count(db: Session, user: models.User, now: datetime.datetime) -> int:
     return (db.query(models.Simulation)
-            .filter(models.Simulation.user_id == user.id, models.Simulation.ends_at > now)
-            .order_by(models.Simulation.id.desc()).first())
+            .filter(models.Simulation.user_id == user.id, models.Simulation.ends_at > now).count())
 
 
 def start(db: Session, user: models.User, listing: models.Listing, data: StartIn, cpf: Optional[str],
@@ -213,9 +213,8 @@ def start(db: Session, user: models.User, listing: models.Listing, data: StartIn
                .filter(models.Simulation.user_id == user.id, models.Simulation.listing_id == listing.id).first())
     if already is not None:
         raise SimulatorError("Você já usou o Ambiente de Testes deste portfólio")
-    current = active_of(db, user, now)
-    if current is not None:
-        raise SimulatorError("Você já tem um Ambiente de Testes em andamento: termine-o antes de começar outro")
+    if active_count(db, user, now) >= MAX_ACTIVE:
+        raise SimulatorError(f"Você já tem {MAX_ACTIVE} Ambientes de Testes em andamento: espere um terminar para começar outro")
     if cpf is not None and user.cpf is None:
         user.cpf = cpf
     if phone is not None:

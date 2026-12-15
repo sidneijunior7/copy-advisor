@@ -129,9 +129,9 @@ def test_starting_asks_cpf_and_whatsapp_and_one_per_portfolio(client, fresh_limi
 
     again = client.post("/api/simulator", headers=headers, json=body)  # The same portfolio twice
     assert again.status_code == 409 and "já usou" in again.json()["detail"]
-    busy = client.post("/api/simulator", headers=headers, json={**body, "slug": other["slug"]})  # Two running at once
-    assert busy.status_code == 409 and "em andamento" in busy.json()["detail"]
-    assert [s["id"] for s in client.get("/api/simulator", headers=headers).json()] == [sim["id"]]
+    parallel = client.post("/api/simulator", headers=headers, json={**body, "slug": other["slug"]})  # Another portfolio runs alongside
+    assert parallel.status_code == 200, parallel.text
+    assert {s["id"] for s in client.get("/api/simulator", headers=headers).json()} == {sim["id"], parallel.json()["id"]}
 
     # The CPF is one person's: another account cannot use it
     other_headers, _ = new_client(client, with_cpf=False)
@@ -139,6 +139,22 @@ def test_starting_asks_cpf_and_whatsapp_and_one_per_portfolio(client, fresh_limi
     assert taken.status_code == 409
     # Someone else's simulation is not found
     assert client.get(f"/api/simulator/{sim['id']}", headers=other_headers).status_code == 404
+
+
+def test_up_to_five_run_at_once_and_a_finished_one_frees_a_place(client):
+    listings = [make_listing(client)[3] for _ in range(6)]
+    headers, user_id = new_client(client)
+    now = datetime.datetime.utcnow()  # The route judges 'running' by the real clock
+    first = begin(user_id, listings[0], now=now)
+    for listing in listings[1:5]:
+        begin(user_id, listing, now=now)
+    body = {"slug": listings[5]["slug"], "capital": 10000, "quantity": 2, "dd_guess_pct": 20}
+    full = client.post("/api/simulator", headers=headers, json=body)
+    assert full.status_code == 409 and "5 Ambientes de Testes em andamento" in full.json()["detail"]
+    with database.SessionLocal() as db:  # The first one ends: its place is free
+        db.get(models.Simulation, first).ends_at = datetime.datetime.utcnow() - datetime.timedelta(days=1)
+        db.commit()
+    assert client.post("/api/simulator", headers=headers, json=body).status_code == 200
 
 
 def test_only_portfolios_sold_by_the_unit_have_the_test_environment(client):

@@ -1,5 +1,6 @@
 // The Ambiente de Testes (Conta Simulação): the client follows a portfolio's real trades with fictional money for 30
 // days. Never a promise of result: the notice goes on every screen of it.
+export const SIMULATOR_MAX_ACTIVE = 5; // Simulations running at once (the same limit as the server)
 export const SIMULATOR_DAYS = 30;
 
 export const DISCLAIMER = 'Simulação com dinheiro fictício e operações reais do portfólio. Antes de custos (corretagem, emolumentos e slippage). Resultados passados não garantem resultados futuros.';

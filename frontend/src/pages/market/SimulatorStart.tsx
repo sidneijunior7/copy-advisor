@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { cleanCpf, formatCpf, isValidCpf } from '../../lib/cpf';
 import { formatMoney } from '../../lib/money';
 import { formatPhone, phoneOut } from '../../lib/phone';
-import { DISCLAIMER, SIMULATOR_DAYS, panelHref, simulatorHref } from '../../lib/simulator';
+import { DISCLAIMER, SIMULATOR_DAYS, SIMULATOR_MAX_ACTIVE, panelHref, simulatorHref } from '../../lib/simulator';
 import { track } from '../../lib/track';
 import { apiError, cn } from '../../lib/utils';
 import { maskCapital, parseCapital } from './checkout/format';
@@ -70,11 +70,12 @@ export default function SimulatorStart() {
 
     const here = mine.find(s => s.listing.slug === slug);
     if (here && !state) return <Navigate to={panelHref(here.id)} replace />;
-    const running = mine.find(s => s.status === 'active');
-    if (running && !state) {
-        return <Notice title="Você já tem um Ambiente de Testes em andamento"
-            text={`${running.listing.title} termina em ${new Date(running.ends_at + 'Z').toLocaleDateString('pt-BR')}. Termine-o antes de começar outro.`}
-            link={[panelHref(running.id), 'Ver o meu']} />;
+    const running = mine.filter(s => s.status === 'active');
+    if (running.length >= SIMULATOR_MAX_ACTIVE && !state) {
+        const soonest = running.reduce((a, b) => (a.ends_at < b.ends_at ? a : b));
+        return <Notice title={`Você já tem ${SIMULATOR_MAX_ACTIVE} Ambientes de Testes em andamento`}
+            text={`${soonest.listing.title} é o primeiro a terminar, em ${new Date(soonest.ends_at + 'Z').toLocaleDateString('pt-BR')}. Depois disso abre um lugar para começar outro.`}
+            link={[panelHref(soonest.id), 'Ver os meus']} />;
     }
     if (!listing.plans.some(p => p.per_contract)) {
         return <Notice title="Este portfólio ainda não tem Ambiente de Testes" text="Você pode simular o plano e ver o resultado dos últimos meses na página dele."
