@@ -820,3 +820,20 @@ export type SimulatorSummary = {
 export type SimulatorReplay = {
     days: number; currency: string; trades: { t: string; result: number }[]; net: number; max_drawdown: number;
 };
+
+
+// The platform's view of the Ambiente de Testes (TDM_DEV): the funnel from start to purchase
+export type AdminSimulations = {
+    days: number;
+    totals: { started: number; active: number; finished: number; converted: number; clients: number; started_7d: number;
+        started_30d: number; conversion_pct: number | null; finished_conversion_pct: number | null };
+    funnel: { code: string; label: string; count: number; pct: number | null }[];
+    badges: { code: string; label: string; count: number }[];
+    thermometer: { answered: number; avg_guess_pct: number | null; avg_real_pct: number | null; avg_error_pp: number | null };
+    whatsapp: { clients: number; opted_in: number };
+    portfolios: { listing_id: number; title: string; started: number; active: number; finished: number; converted: number;
+        conversion_pct: number | null; avg_best_streak: number }[];
+    recent: { id: number; started_at: string; ends_at: string; status: 'active' | 'finished'; day: number; listing: string;
+        quantity: number; capital: number; currency: string; best_streak: number; replay_done: boolean; converted: boolean;
+        client: { id: number; email: string; name: string | null } | null }[];
+};

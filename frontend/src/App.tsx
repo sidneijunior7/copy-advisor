@@ -19,6 +19,7 @@ import CheckoutPage from './pages/market/CheckoutPage';
 import SimulatorStart from './pages/market/SimulatorStart';
 import AdminHosting from './pages/dev/AdminHosting';
 import AdminListings from './pages/dev/AdminListings';
+import AdminSimulator from './pages/dev/AdminSimulator';
 import NotFound from './pages/NotFound';
 import DevDashboard from './pages/DevDashboard';
 
@@ -115,6 +116,7 @@ function App() {
                 <Route path="/dev" element={<DevDashboard />} />
                 <Route path="/dev/marketplace" element={<AdminListings />} />
                 <Route path="/dev/hosting" element={<AdminHosting />} />
+                <Route path="/dev/simulador" element={<AdminSimulator />} />
                 <Route path="/dev/education" element={<ManagerEducation />} />
               </Route>
             </Route>

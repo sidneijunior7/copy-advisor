@@ -504,3 +504,86 @@ def daily(db: Session, now: datetime.datetime) -> List[dict]:
                     "net": round(sum(t["result"] for t in todays), 2), "balance": v["balance"],
                     "currency": sim.currency})
     return out
+
+
+# --- For the admin (server.py /admin/simulations) ---
+
+def _rate(part: int, whole: int) -> Optional[float]:
+    return round(part / whole * 100, 1) if whole else None
+
+
+def metrics(db: Session, now: datetime.datetime) -> dict:
+    """The platform's view of the Ambiente de Testes: how many start, how far they go, and who buys afterwards. It reads
+    the simulations' own columns, so it is cheap and does not rebuild any account. Money is never summed: the
+    simulations are in different currencies."""
+    sims = db.query(models.Simulation).order_by(models.Simulation.id).all()
+    subs: Dict[tuple, List[datetime.datetime]] = {}
+    if sims:
+        for user_id, listing_id, created in (db.query(models.Subscription.client_user_id, models.Subscription.listing_id,
+                                                      models.Subscription.created_at)
+                                             .filter(models.Subscription.client_user_id.in_({s.user_id for s in sims}),
+                                                     models.Subscription.status.in_(("pending", "approved"))).all()):
+            subs.setdefault((user_id, listing_id), []).append(created)
+
+    def converted(sim: models.Simulation) -> bool:
+        return sim.converted_subscription_id is not None or any(c >= sim.started_at for c in subs.get((sim.user_id, sim.listing_id), []))
+
+    finished = [s for s in sims if now >= s.ends_at]
+    won = [s for s in sims if converted(s)]
+    steps = [("started", "Começaram", sims),
+             ("replay", "Viram o replay", [s for s in sims if s.replay_done_at is not None]),
+             ("xray", "Abriram o detalhe de uma operação", [s for s in sims if json.loads(s.details_seen or "[]")]),
+             ("returned", "Voltaram em outro pregão", [s for s in sims if s.best_streak >= 2]),
+             ("finished", "Chegaram aos 30 dias", finished),
+             ("converted", "Assinaram o portfólio", won)]
+    funnel = [{"code": code, "label": label, "count": len(rows), "pct": _rate(len(rows), len(sims))} for code, label, rows in steps]
+
+    badge_counts: Dict[str, int] = {}
+    if sims:
+        for code, in db.query(models.SimulationBadge.code).filter(
+                models.SimulationBadge.simulation_id.in_([s.id for s in sims])).all():
+            badge_counts[code] = badge_counts.get(code, 0) + 1
+    badges = [{"code": code, "label": info[0], "count": badge_counts.get(code, 0)} for code, info in BADGES.items()]
+
+    guessed = [s for s in sims if s.dd_guess_pct is not None and s.dd_real_pct is not None]
+    users = {s.user_id for s in sims}
+    opted = (db.query(models.User.id).filter(models.User.id.in_(users), models.User.whatsapp_opt_in_at.isnot(None)).count()
+             if users else 0)
+
+    by_listing: Dict[int, List[models.Simulation]] = {}
+    for sim in sims:
+        by_listing.setdefault(sim.listing_id, []).append(sim)
+    portfolios = []
+    for rows in by_listing.values():
+        portfolios.append({
+            "listing_id": rows[0].listing_id, "title": rows[0].listing.title, "started": len(rows),
+            "active": sum(now < s.ends_at for s in rows), "finished": sum(now >= s.ends_at for s in rows),
+            "converted": sum(converted(s) for s in rows),
+            "conversion_pct": _rate(sum(converted(s) for s in rows), len(rows)),
+            "avg_best_streak": round(sum(s.best_streak for s in rows) / len(rows), 1)})
+    portfolios.sort(key=lambda p: (-p["started"], p["title"]))
+
+    recent = []
+    for sim in sorted(sims, key=lambda s: s.id, reverse=True)[:30]:
+        user = db.get(models.User, sim.user_id)
+        recent.append({
+            "id": sim.id, "started_at": sim.started_at, "ends_at": sim.ends_at,
+            "status": "finished" if now >= sim.ends_at else "active",
+            "day": min(SIM_DAYS, max(1, (local_day(min(now, sim.ends_at)) - local_day(sim.started_at)).days + 1)),
+            "listing": sim.listing.title, "quantity": sim.quantity, "capital": sim.capital, "currency": sim.currency,
+            "best_streak": sim.best_streak, "replay_done": sim.replay_done_at is not None, "converted": converted(sim),
+            "client": {"id": user.id, "email": user.email, "name": user.name} if user else None})
+    return {
+        "totals": {"started": len(sims), "active": len(sims) - len(finished), "finished": len(finished),
+                   "converted": len(won), "clients": len(users),
+                   "started_7d": sum(s.started_at >= now - datetime.timedelta(days=7) for s in sims),
+                   "started_30d": sum(s.started_at >= now - datetime.timedelta(days=30) for s in sims),
+                   "conversion_pct": _rate(len(won), len(sims)),
+                   "finished_conversion_pct": _rate(sum(converted(s) for s in finished), len(finished))},
+        "funnel": funnel, "badges": badges, "days": SIM_DAYS,
+        "thermometer": {"answered": len(guessed),
+                        "avg_guess_pct": round(sum(s.dd_guess_pct for s in guessed) / len(guessed), 1) if guessed else None,
+                        "avg_real_pct": round(sum(s.dd_real_pct for s in guessed) / len(guessed), 1) if guessed else None,
+                        "avg_error_pp": round(sum(abs(s.dd_guess_pct - s.dd_real_pct) for s in guessed) / len(guessed), 1) if guessed else None},
+        "whatsapp": {"clients": len(users), "opted_in": opted},
+        "portfolios": portfolios, "recent": recent}

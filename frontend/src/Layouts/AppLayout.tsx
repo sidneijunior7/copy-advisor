@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useOutletContext } from 'react-router-dom';
-import { Briefcase, Download, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, User, Users, X, type LucideIcon } from 'lucide-react';
+import { Briefcase, Download, FlaskConical, GraduationCap, Inbox, KeyRound, Layers, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plug, Server, ShieldCheck, Store, User, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { PRIVACY_PATH, TERMS_PATH } from '../components/TermsNotice';
@@ -81,6 +81,7 @@ const navByRole: Record<string, NavSection[]> = {
             { path: '/dev', label: 'Traders', icon: ShieldCheck, end: true },
             { path: '/dev/marketplace', label: 'Vitrine', icon: Store },
             { path: '/dev/hosting', label: 'Hospedagem', icon: Server },
+            { path: '/dev/simulador', label: 'Ambiente de Testes', icon: FlaskConical },
             { path: '/dev/education', label: 'Educacional', icon: GraduationCap },
         ],
     }],

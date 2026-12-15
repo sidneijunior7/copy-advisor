@@ -411,3 +411,46 @@ def test_deleting_the_portfolio_takes_its_simulations_with_it(client):
         db.commit()
         assert db.query(models.Simulation).filter(models.Simulation.portfolio_id == portfolio_id).count() == 0
         assert db.get(models.Portfolio, portfolio_id) is None
+
+
+def test_the_admin_sees_the_funnel_from_start_to_purchase(client):
+    from test_clients import make_manager
+    with database.SessionLocal() as db:  # The admin counts the whole platform: start from none
+        db.query(models.SimulationBadge).delete()
+        db.query(models.Simulation).delete()
+        db.commit()
+    _, listing_a = make_listing(client)[::3]
+    _, listing_b = make_listing(client)[::3]
+    now = datetime.datetime.utcnow()
+    _, bought = new_client(client)
+    _, curious = new_client(client)
+    _, quit_early = new_client(client)
+    sim_bought = begin(bought, listing_a, now=now - datetime.timedelta(days=40), guess=10.0)  # Finished a while ago
+    sim_curious = begin(curious, listing_a, now=now, guess=20.0)
+    begin(quit_early, listing_b, now=now, guess=5.0)
+    with database.SessionLocal() as db:
+        done = db.get(models.Simulation, sim_bought)
+        done.replay_done_at, done.best_streak, done.details_seen = now - datetime.timedelta(days=39), 3, "[1]"
+        db.add(models.Subscription(listing_id=listing_a["id"], client_user_id=bought, status="approved", kind="new",
+                                   created_at=now - datetime.timedelta(days=5)))
+        db.get(models.Simulation, sim_curious).replay_done_at = now
+        db.commit()
+
+    _, admin = make_manager(role="TDM_DEV")
+    headers, _ = new_client(client)
+    assert client.get("/admin/simulations").status_code == 401
+    assert client.get("/admin/simulations", headers=headers).status_code == 403  # A client does not see it
+    r = client.get("/admin/simulations", headers=admin)
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["totals"]["started"] == 3 and m["totals"]["active"] == 2 and m["totals"]["finished"] == 1
+    assert m["totals"]["converted"] == 1 and m["totals"]["conversion_pct"] == 33.3
+    assert m["totals"]["finished_conversion_pct"] == 100.0 and m["totals"]["started_7d"] == 2
+    steps = {f["code"]: f["count"] for f in m["funnel"]}
+    assert steps == {"started": 3, "replay": 2, "xray": 1, "returned": 1, "finished": 1, "converted": 1}
+    by_title = {p["title"]: p for p in m["portfolios"]}
+    assert by_title[listing_a["title"]]["started"] == 2 and by_title[listing_a["title"]]["converted"] == 1
+    assert by_title[listing_b["title"]]["started"] == 1 and by_title[listing_b["title"]]["conversion_pct"] == 0.0
+    assert m["thermometer"]["answered"] == 3 and m["whatsapp"]["clients"] == 3
+    assert [x["id"] for x in m["recent"]][0] > [x["id"] for x in m["recent"]][-1]  # The latest first
+    assert next(x for x in m["recent"] if x["id"] == sim_bought)["converted"] is True

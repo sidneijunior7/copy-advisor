@@ -2832,6 +2832,12 @@ def admin_list_listings(current_user: models.User = Depends(get_current_user), d
     return [{**marketplace.listing_out(l), "manager": l.portfolio.owner.email if l.portfolio and l.portfolio.owner else None}
             for l in db.query(models.Listing).order_by(models.Listing.id)]
 
+@app.get("/admin/simulations")
+def admin_simulations(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The Ambiente de Testes across the platform: the funnel from start to purchase, per portfolio and the latest."""
+    if current_user.role != "TDM_DEV": raise HTTPException(status_code=403)
+    return simulator.metrics(db, datetime.datetime.utcnow())
+
 @app.post("/admin/listings/{listing_id}/suspend")
 def admin_suspend_listing(listing_id: int, data: Suspension, current_user: models.User = Depends(get_current_user),
                           db: Session = Depends(get_db)):
