@@ -44,6 +44,7 @@ import observability
 import payments
 import performance
 import promos
+import simulator
 import leads
 import funnel
 import privacy
@@ -2177,6 +2178,77 @@ def get_marketplace_simulation(slug: str, days: int = marketplace.SIMULATION_DAY
     """Per-contract track record and dynamic plan steps for the checkout contract simulator."""
     return marketplace.public_simulation(db, published_listing(slug, db), public_days(days), datetime.datetime.utcnow())
 
+# --- The Ambiente de Testes (simulator.py): the client's Conta Simulação ---
+
+@app.get("/api/marketplace/{slug}/replay")
+def get_marketplace_replay(slug: str, db: Session = Depends(get_db)):
+    """The last month of the portfolio's history, trade by trade, for the replay that opens the Ambiente de Testes."""
+    return simulator.replay(db, published_listing(slug, db), datetime.datetime.utcnow())
+
+def simulator_call(fn, *args):
+    try:
+        return fn(*args)
+    except simulator.SimulatorError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
+@app.post("/api/simulator")
+def start_simulation(data: simulator.StartIn, current_user: models.User = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """Begins the client's Conta Simulação on a portfolio: one per portfolio, one running at a time."""
+    client_only(current_user)
+    try:
+        cpf = auth.clean_cpf(data.cpf)
+        phone = funnel.clean_phone(data.phone)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    listing = published_listing(data.slug, db)
+    now = datetime.datetime.utcnow()
+    try:
+        sim = simulator.start(db, current_user, listing, data, cpf, phone, now)
+        db.commit()
+    except simulator.SimulatorError as e:
+        db.rollback()
+        raise HTTPException(status_code=e.status, detail=str(e))
+    except IntegrityError:  # The same client twice at once, or a CPF taken meanwhile
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Não foi possível começar: tente de novo")
+    logger.info(f"Client {current_user.id} began a simulation of listing {listing.id}")
+    return simulator.view(db, sim, now)
+
+@app.get("/api/simulator")
+def list_simulations(current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    client_only(current_user)
+    return simulator.mine(db, current_user, datetime.datetime.utcnow())
+
+@app.get("/api/simulator/{simulation_id}")
+def get_simulation(simulation_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The simulation as it stands. Reading it is a visit: the streak and the badges that come from looking move."""
+    client_only(current_user)
+    sim = simulator_call(simulator.own, db, current_user, simulation_id)
+    now = datetime.datetime.utcnow()
+    out = simulator.view(db, sim, now, visit=True)
+    db.commit()
+    return out
+
+@app.post("/api/simulator/{simulation_id}/replay-done")
+def simulation_replay_done(simulation_id: int, current_user: models.User = Depends(get_current_user),
+                           db: Session = Depends(get_db)):
+    client_only(current_user)
+    sim = simulator_call(simulator.own, db, current_user, simulation_id)
+    simulator.mark_replay(db, sim, datetime.datetime.utcnow())
+    db.commit()
+    return {"ok": True}
+
+@app.post("/api/simulator/{simulation_id}/trade-seen")
+def simulation_trade_seen(simulation_id: int, data: simulator.TradeSeen, current_user: models.User = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    """The client opened a trade's details (the Raio-X badge)."""
+    client_only(current_user)
+    sim = simulator_call(simulator.own, db, current_user, simulation_id)
+    simulator_call(simulator.mark_trade_seen, db, sim, data.trade_id, datetime.datetime.utcnow())
+    db.commit()
+    return {"ok": True}
+
 # Requests per client per day: each one emails the manager, and cancelling frees the pending slot again
 subscribe_limiter = FailureLimiter(int(os.getenv("SUBSCRIBE_MAX_PER_DAY", "20")), 86400)
 
@@ -2297,6 +2369,11 @@ def funnel_users(days: int = 30, db: Session = Depends(get_db)):
     """Where each recent client is in the funnel."""
     return {"now": datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z",
             "users": funnel.snapshot(db, datetime.datetime.utcnow(), days)}
+
+@app.get("/integrations/funnel/simulations/daily", dependencies=[Depends(funnel_caller)])
+def funnel_simulations_daily(db: Session = Depends(get_db)):
+    """The Ambiente de Testes of clients who agreed to WhatsApp that had trades closed today: the day's closing message."""
+    return {"simulations": simulator.daily(db, datetime.datetime.utcnow())}
 
 @app.post("/integrations/funnel/email", dependencies=[Depends(funnel_caller)])
 def funnel_email(data: FunnelEmailIn, db: Session = Depends(get_db)):

@@ -16,6 +16,7 @@ import MetaPixel from './components/MetaPixel';
 import Catalog from './pages/market/Catalog';
 import ListingPage from './pages/market/ListingPage';
 import CheckoutPage from './pages/market/CheckoutPage';
+import SimulatorStart from './pages/market/SimulatorStart';
 import AdminHosting from './pages/dev/AdminHosting';
 import AdminListings from './pages/dev/AdminListings';
 import NotFound from './pages/NotFound';
@@ -42,6 +43,7 @@ import ClientInstall from './pages/client/ClientInstall';
 import MySubscriptionsPage from './pages/client/MySubscriptionsPage';
 import ClientAccountPage from './pages/client/ClientAccountPage';
 import ClientEducation from './pages/client/Education';
+import Simulator, { SimulatorIndex } from './pages/client/Simulator';
 
 function NavigateWrapper() {
   const { user } = useAuth();
@@ -96,6 +98,7 @@ function App() {
             <Route element={<MarketplaceLayout />}>
               <Route path="/marketplace" element={<Catalog />} />
               <Route path="/marketplace/:slug" element={<ListingPage />} />
+              <Route path="/ambiente-de-testes/:slug" element={<SimulatorStart />} />
             </Route>
             <Route element={<PublicLayout />}>
               <Route path="/termos" element={<TermsPage />} />
@@ -143,6 +146,8 @@ function App() {
                 <Route path="account" element={<ClientAccountPage />} />
                 <Route path="hosting" element={<Navigate to="/client/subscriptions" replace />} />
                 <Route path="install" element={<ClientInstall />} />
+                <Route path="simulador" element={<SimulatorIndex />} />
+                <Route path="simulador/:id" element={<Simulator />} />
                 <Route path="education" element={<ClientEducation />} />
                 <Route path="education/:lessonId" element={<ClientEducation />} />
               </Route>

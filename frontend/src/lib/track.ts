@@ -16,6 +16,7 @@ const checkoutsStarted = new Set<string>();
 function toPixel(event: string, params: Record<string, TrackValue>) {
     const product = { content_ids: [String(params.slug)], content_type: 'product' };
     if (event === 'listing_view') pixel('ViewContent', product);
+    else if (event === 'simulator_start') pixel('StartTrial', product); // The Ambiente de Testes begun
     else if (event === 'checkout_step_view' && !checkoutsStarted.has(String(params.slug))) {
         checkoutsStarted.add(String(params.slug));
         pixel('InitiateCheckout', product);

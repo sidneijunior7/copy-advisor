@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, Integer, BigInteger, String, Float, Boolean, ForeignKey, DateTime, Table, Text, Index, UniqueConstraint
+from sqlalchemy import Column, Integer, BigInteger, String, Float, Boolean, ForeignKey, DateTime, Date, Table, Text, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 from database import Base
 import datetime
@@ -313,6 +313,46 @@ class PromoRedemption(Base):
     promo = relationship("PromoCode")
     license = relationship("License")
     user = relationship("User")
+
+class Simulation(Base):
+    """A client's Conta Simulação (simulator.py): fictional money on the portfolio's real trades, for a month. It keeps
+    only the setup and the progress: the trades come from the portfolio's track record, so nothing is copied."""
+    __tablename__ = "simulations"
+    __table_args__ = (UniqueConstraint("user_id", "listing_id", name="uq_simulations_user_listing"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    listing_id = Column(Integer, ForeignKey("listings.id"), nullable=False, index=True)
+    portfolio_id = Column(Integer, ForeignKey("portfolios.id"), nullable=False, index=True) # The listing's, frozen
+    capital = Column(Float, nullable=False)
+    currency = Column(String(3), nullable=False)
+    quantity = Column(Integer, nullable=False) # Units of the portfolio
+    dd_guess_pct = Column(Float, nullable=True) # The client's guess of the worst fall, in percent of the capital
+    dd_real_pct = Column(Float, nullable=True) # What the track record's worst fall was at that capital, when shown
+    started_at = Column(DateTime, nullable=False)
+    ends_at = Column(DateTime, nullable=False)
+    replay_done_at = Column(DateTime, nullable=True)
+    streak = Column(Integer, nullable=False, default=0) # Consecutive trading days (Mon-Fri) with a visit
+    best_streak = Column(Integer, nullable=False, default=0)
+    last_visit_day = Column(Date, nullable=True) # In Brasília time
+    details_seen = Column(Text, nullable=True) # JSON: the trades whose details were opened
+    converted_subscription_id = Column(Integer, ForeignKey("subscriptions.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    listing = relationship("Listing")
+    badges = relationship("SimulationBadge", back_populates="simulation")
+
+class SimulationBadge(Base):
+    __tablename__ = "simulation_badges"
+    __table_args__ = (UniqueConstraint("simulation_id", "code", name="uq_simulation_badges_code"),)
+
+    id = Column(Integer, primary_key=True)
+    simulation_id = Column(Integer, ForeignKey("simulations.id"), nullable=False, index=True)
+    code = Column(String(32), nullable=False)
+    earned_at = Column(DateTime, nullable=False, default=datetime.datetime.utcnow)
+
+    simulation = relationship("Simulation", back_populates="badges")
 
 class UserToken(Base):
     """One-time links sent by email: verify the address, reset the password. Only the hash is stored."""

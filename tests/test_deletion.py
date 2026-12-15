@@ -53,7 +53,7 @@ def test_a_portfolio_goes_only_once_no_client_is_left(client):
     check = deletion(client, mgr, portfolio_id)
     assert len(check["blockers"]) == 2 and "licença válida" in check["blockers"][0] and "pedido" in check["blockers"][1]
     assert check["removes"] == {"licenses": 1, "track_record": 0, "homologation": 0, "listing": True,
-                                     "requests": 2, "codes": 1, "dash": False}
+                                     "requests": 2, "codes": 1, "simulations": 0, "dash": False}
     r = client.delete(f"/portfolios/{portfolio_id}", headers=mgr)
     assert r.status_code == 409 and r.json()["detail"].startswith("Ainda não dá para excluir")
 

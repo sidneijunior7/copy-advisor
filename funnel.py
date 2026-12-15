@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 import auth
 import mailer
 import models
+import simulator
 
 MAX_DAYS = 90  # The widest look back n8n may ask for
 PHONE_MAX = 16
@@ -219,6 +220,7 @@ def describe(db: Session, users: List[models.User], now: datetime.datetime) -> L
                  .order_by(models.CheckoutLead.updated_at)):
         checkouts[emails[lead.email]] = lead  # The latest one wins
 
+    sims = simulator.funnel_state(db, ids, now)
     out = []
     for u in users:
         lics = licenses.get(u.id, [])
@@ -253,6 +255,7 @@ def describe(db: Session, users: List[models.User], now: datetime.datetime) -> L
             "cancel_scheduled": any(s.status == "approved" and s.stripe_cancel_at_period_end for s in subs.get(u.id, [])),
             "churned_at": _iso(max(ended_at)) if stage == "churned" and ended_at else None,
             "origin": origin_of(u),
+            "simulation": sims.get(u.id),  # The Ambiente de Testes: None when the client never began one
         })
     return out
 
@@ -260,7 +263,7 @@ def describe(db: Session, users: List[models.User], now: datetime.datetime) -> L
 # --- For the WhatsApp attendant: who is writing, and what the Mirror says about itself ---
 
 CONTACT_FIELDS = ("first_name", "stage", "email_verified", "lessons_done", "lessons_total", "checkout_listing",
-                  "subscribed_at", "pending_connection", "cancel_scheduled", "churned_at", "created_at")
+                  "subscribed_at", "pending_connection", "cancel_scheduled", "churned_at", "created_at", "simulation")
 
 
 def contact(db: Session, raw_phone: str, now: datetime.datetime) -> Optional[dict]:

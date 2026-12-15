@@ -624,7 +624,7 @@ export type Listing = {
 // Whether a portfolio can be deleted (blockers: why not, empty when it can) and what deleting it takes away
 export type PortfolioDeletion = {
     blockers: string[];
-    removes: { licenses: number; track_record: number; homologation: number; listing: boolean; requests: number; codes: number; dash: boolean };
+    removes: { licenses: number; track_record: number; homologation: number; listing: boolean; requests: number; codes: number; simulations: number; dash: boolean };
 };
 
 export type MyListing = { portfolio: { id: number; name: string; strategies: number }; listing: Listing | null };
@@ -756,3 +756,67 @@ export type EduModule = {
 export type EduFaq = { id: number; question: string; answer: string; manager: string; official: boolean };
 
 export type MyEducation = { modules: EduModule[]; faqs: EduFaq[] };
+
+
+// The Ambiente de Testes (simulator.py): the client's Conta Simulação on the portfolio's real trades, for a month
+export type SimulatorTrade = {
+    id: number; asset: string; side: 'buy' | 'sell'; lots: number; opened_at: string; closed_at: string | null;
+    seconds: number; result: number | null; // No result while open
+};
+
+export type SimulatorMission = { code: string; title: string; done: boolean; na: boolean; lesson_id?: number };
+
+export type SimulatorBadge = { code: string; name: string; text: string; earned_at: string };
+
+export type SimulatorState = {
+    id: number;
+    status: 'active' | 'finished';
+    disclaimer: string;
+    listing: { id: number; slug: string; title: string };
+    capital: number;
+    currency: string;
+    quantity: number;
+    started_at: string;
+    ends_at: string;
+    days: number;
+    day: number;
+    days_left: number;
+    balance: number;
+    net: number;
+    return_pct: number | null;
+    trades: number;
+    wins: number;
+    losses: number;
+    win_rate: number | null;
+    max_drawdown: number;
+    max_drawdown_pct: number | null;
+    best: number | null;
+    worst: number | null;
+    curve: { t: string; v: number }[];
+    open: SimulatorTrade[];
+    closed: SimulatorTrade[];
+    daily: { day: string; net: number }[];
+    thermometer: { guess_pct: number | null; real_pct: number | null };
+    streak: number;
+    best_streak: number;
+    replay_done: boolean;
+    missions: SimulatorMission[];
+    missions_done: number;
+    missions_total: number;
+    level: 'observer' | 'apprentice' | 'ready';
+    level_name: string;
+    badges: SimulatorBadge[];
+    fee: { amount: number; currency: string; same_currency: boolean } | null;
+    net_after_fee: number | null;
+    converted: boolean;
+    checkout: { capital: number; quantity: number };
+};
+
+export type SimulatorSummary = {
+    id: number; status: 'active' | 'finished'; started_at: string; ends_at: string; capital: number; currency: string;
+    quantity: number; listing: { slug: string; title: string };
+};
+
+export type SimulatorReplay = {
+    days: number; currency: string; trades: { t: string; result: number }[]; net: number; max_drawdown: number;
+};

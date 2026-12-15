@@ -26,6 +26,7 @@ import api, {
     type MyLicenses,
 } from '../../api';
 import { EmailReminder } from '../../components/client/MySubscriptions';
+import SimulatorBanner from '../../components/simulator/SimulatorBanner';
 import NextSteps from '../../components/client/NextSteps';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Field';
@@ -577,6 +578,7 @@ export default function ClientHome() {
                 </AnimatePresence>
 
                 <EmailReminder />
+                <SimulatorBanner />
                 {!isLead && mine && <NextSteps licenses={mine.licenses} />}
 
                 {isLead ? (

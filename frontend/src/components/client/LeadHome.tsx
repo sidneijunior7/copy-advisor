@@ -6,6 +6,7 @@ import api, { type ClientLicense, type EduLesson, type EduModule, type Me, type 
 import Poster from '../education/Poster';
 import Sparkline from '../charts/Sparkline';
 import { EmailReminder } from './MySubscriptions';
+import SimulatorBanner from '../simulator/SimulatorBanner';
 import SlideRow from '../SlideRow';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -69,6 +70,7 @@ export default function LeadHome({ highlights, onClaimed }: { highlights: Public
             </section>
 
             <EmailReminder />
+            <SimulatorBanner />
 
             {/* The way, in three steps, each one a shortcut */}
             <section className="space-y-3">
@@ -83,8 +85,8 @@ export default function LeadHome({ highlights, onClaimed }: { highlights: Public
                         icon={<GraduationCap />} title="Entenda como funciona" done={total > 0 && watched === total}
                         text="O que é copy trade, onde fica o seu dinheiro e como ler o resultado de um portfólio."
                         footer={total > 0 ? <Progress done={watched} total={total} /> : null} />
-                    <Step n={2} to="/marketplace" target="step_portfolios" icon={<Store />} title="Compare e simule"
-                        text="Veja o resultado real, a maior queda e o capital mínimo de cada portfólio, e simule com o seu capital." />
+                    <Step n={2} to="/marketplace" target="step_portfolios" icon={<Store />} title="Compare e teste grátis"
+                        text="Veja o resultado real e a maior queda de cada portfólio e teste por 30 dias, com dinheiro fictício e operações reais." />
                     <Step n={3} to="/client/education?aba=duvidas" target="step_faq" icon={<HelpCircle />} title="Tire suas dúvidas"
                         text="Precisa de conta na corretora? Pode pausar ou cancelar quando quiser? Veja as respostas diretas." />
                 </ol>

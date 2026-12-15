@@ -100,6 +100,12 @@ def export(db: Session, user: models.User, now: datetime.datetime) -> dict:
         "checkout_simulations": [{"portfolio": l.listing.title if l.listing else None, "lots": l.lots,
                                   "wants_hosting": l.wants_hosting, "first_seen": l.created_at, "last_seen": l.updated_at}
                                  for l in db.query(models.CheckoutLead).filter(models.CheckoutLead.email == user.email)],
+        "ambiente_de_testes": [{"portfolio": sim.listing.title if sim.listing else None, "capital": sim.capital,
+                                "currency": sim.currency, "units": sim.quantity, "risk_guess_pct": sim.dd_guess_pct,
+                                "started_at": sim.started_at, "ends_at": sim.ends_at,
+                                "badges": [b.code for b in sim.badges]}
+                               for sim in db.query(models.Simulation).filter(models.Simulation.user_id == user.id)
+                               .order_by(models.Simulation.id)],
         "access_records": [{"event": a.event, "ip": a.ip, "at": a.created_at}
                            for a in db.query(models.AccessLog).filter(models.AccessLog.user_id == user.id)
                            .order_by(models.AccessLog.id.desc()).limit(EXPORT_ROWS)],
@@ -126,6 +132,16 @@ def blockers(db: Session, user: models.User) -> List[str]:
     return out
 
 
+def _delete_simulations(db: Session, user: models.User) -> int:
+    """The Ambiente de Testes of a closing account: the simulations and their badges."""
+    ids = [i for (i,) in db.query(models.Simulation.id).filter(models.Simulation.user_id == user.id)]
+    if ids:
+        (db.query(models.SimulationBadge).filter(models.SimulationBadge.simulation_id.in_(ids))
+         .delete(synchronize_session=False))
+        db.query(models.Simulation).filter(models.Simulation.id.in_(ids)).delete(synchronize_session=False)
+    return len(ids)
+
+
 def close(db: Session, user: models.User, now: datetime.datetime) -> dict:
     """Closes a client's account; the caller commits and tells the hub. Raises CloseError with what is in the way,
     and payments.PaymentError if Stripe refuses to end a hosting."""
@@ -149,6 +165,7 @@ def close(db: Session, user: models.User, now: datetime.datetime) -> dict:
         "hosted_accounts": len(terminals), "licenses": len(licenses), "pending_requests": len(pending),
         "tokens": db.query(models.UserToken).filter(models.UserToken.user_id == user.id).delete(synchronize_session=False),
         "lessons": db.query(models.EduProgress).filter(models.EduProgress.user_id == user.id).delete(synchronize_session=False),
+        "simulator": _delete_simulations(db, user),
         "simulations": db.query(models.CheckoutLead).filter(models.CheckoutLead.email == user.email).delete(synchronize_session=False),
     }
     # Who the client was stays apart for the legal period; the live row keeps nothing that identifies or logs in

@@ -13,6 +13,7 @@ const removes = (r: PortfolioDeletion['removes']) => [
     r.listing && 'o anúncio na vitrine',
     r.codes > 0 && plural(r.codes, 'código de lançamento', 'códigos de lançamento'),
     r.requests > 0 && plural(r.requests, 'pedido de assinatura', 'pedidos de assinatura'),
+    r.simulations > 0 && plural(r.simulations, 'Ambiente de Testes de cliente', 'Ambientes de Testes de clientes'),
     r.licenses > 0 && plural(r.licenses, 'licença vencida ou revogada', 'licenças vencidas ou revogadas'),
     r.track_record > 0 && `o histórico de ${plural(r.track_record, 'operação', 'operações')}`,
     r.homologation > 0 && `a homologação de ${plural(r.homologation, 'operação', 'operações')}`,

@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Cloud, Lock, Ticket, Users, Wallet } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Cloud, FlaskConical, Lock, Ticket, Users, Wallet } from 'lucide-react';
 import type { ClientLicense, PublicListing } from '../../../api';
 import { useAuth } from '../../../context/AuthContext';
 import { formatMoney, hostingPriceLabel, periodLabel, priceLabel } from '../../../lib/money';
 import { checkoutHref } from '../../../lib/checkout';
+import { SIMULATOR_DAYS, simulatorHref } from '../../../lib/simulator';
 import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Field';
 import SellerInfo from '../SellerInfo';
@@ -73,6 +74,11 @@ function Subscribe({ listing, mine }: { listing: PublicListing; mine: ClientLice
         <div className="space-y-2">
             <Link to={href} className="block"><Button size="lg" className="w-full">Simular meu plano <ArrowRight /></Button></Link>
             <p className="text-center text-xs text-muted-foreground">Faça sua simulação antes de criar sua conta.</p>
+            {listing.plans?.some(p => p.per_contract) && (
+                <Link to={simulatorHref(listing.slug)} className="block">
+                    <Button variant="outline" className="w-full"><FlaskConical /> Testar grátis por {SIMULATOR_DAYS} dias</Button>
+                </Link>
+            )}
             <PromoEntry listing={listing} />
         </div>
     );

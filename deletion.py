@@ -75,6 +75,7 @@ def summary(db: Session, p: models.Portfolio) -> dict:
         "listing": listing is not None,
         "requests": db.query(models.Subscription).filter(models.Subscription.listing_id == listing.id).count() if listing else 0,
         "codes": db.query(models.PromoCode).filter(models.PromoCode.listing_id == listing.id).count() if listing else 0,
+        "simulations": db.query(models.Simulation).filter(models.Simulation.portfolio_id == p.id).count(),
         "dash": db.query(models.DashLink).filter(models.DashLink.portfolio_id == p.id).first() is not None,
     }
 
@@ -85,6 +86,10 @@ def delete(db: Session, p: models.Portfolio):
     ids = [l.id for l in _licenses(db, p)]
     listing = _listing(db, p)
     q = db.query
+    sims = [i for (i,) in q(models.Simulation.id).filter(models.Simulation.portfolio_id == p.id)]
+    if sims:
+        q(models.SimulationBadge).filter(models.SimulationBadge.simulation_id.in_(sims)).delete(synchronize_session=False)
+        q(models.Simulation).filter(models.Simulation.id.in_(sims)).delete(synchronize_session=False)
     q(models.PromoRedemption).filter(models.PromoRedemption.portfolio_id == p.id).delete(synchronize_session=False)
     if ids:
         q(models.PromoRedemption).filter(models.PromoRedemption.license_id.in_(ids)).delete(synchronize_session=False)
