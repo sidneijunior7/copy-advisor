@@ -4,6 +4,7 @@ import { MailCheck, Plug, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import api, { type ClientLicense, type Me } from '../../api';
 import Card from '../Card';
+import B3AccountNotice from '../market/B3AccountNotice';
 import ResendLinkButton from '../ResendLinkButton';
 import { Button } from '../ui/Button';
 import { Field, Input } from '../ui/Field';
@@ -73,6 +74,7 @@ export default function ConnectAccount({ license, onDone }: { license: ClientLic
                 : 'A conta da corretora que vai copiar este portfólio.'}
             icon={<Plug />}
         >
+            <B3AccountNotice markets={license.listing_markets ?? []} className="mb-4" />
             <form onSubmit={handleSubmit(connect)} className="flex flex-col gap-3 sm:flex-row sm:items-start" noValidate>
                 <Field label="Número da conta" htmlFor="connect-login" error={errors.mt5_login?.message} className="flex-1"
                     hint="Somente números — é o login do MetaTrader 5 enviado pela corretora.">

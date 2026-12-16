@@ -84,7 +84,7 @@ export default function BrokerQuestion({ markets, onBrokerChange }: { markets: s
         <div className="space-y-4 rounded-xl border border-border bg-secondary/20 p-4">
             <div>
                 <p className="flex items-center gap-2 text-sm font-semibold"><Building2 className="size-4 text-primary" /> Em qual corretora você vai operar? <span className="font-normal text-muted-foreground">(opcional)</span></p>
-                <p className="mt-1 text-xs text-muted-foreground">Ajuda o suporte a configurar a cópia. {b3 ? 'Qualquer corretora com MetaTrader 5 serve.' : 'Qualquer corretora com MetaTrader 5 para este mercado serve.'}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Ajuda o suporte a configurar a cópia. {b3 ? 'Qualquer corretora brasileira com MetaTrader 5 e acesso à B3 serve.' : 'Qualquer corretora com MetaTrader 5 para este mercado serve.'}</p>
             </div>
             <div role="radiogroup" aria-label="Corretora" onKeyDown={radioKeys} className="flex flex-wrap gap-2">
                 {options.map((o, i) => (
@@ -105,7 +105,7 @@ export default function BrokerQuestion({ markets, onBrokerChange }: { markets: s
                 <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm">
                     <p className="font-semibold text-foreground">Sem problemas — veja como criar sua conta MetaTrader 5</p>
                     <ol className="list-decimal space-y-1.5 pl-4 text-xs text-muted-foreground sm:text-sm">
-                        <li>Abra uma conta em uma corretora com MetaTrader 5 (XP, Clear, Rico, Genial ou outra de sua preferência).</li>
+                        <li>Abra uma conta em uma corretora com MetaTrader 5 {b3 ? '(XP, Clear, Rico, Genial ou outra corretora brasileira com acesso à B3)' : 'que opere este mercado'}.</li>
                         <li>No painel da corretora, ative o <strong>MetaTrader 5</strong> (modalidade <em>Hedging</em>).</li>
                         <li>Você receberá o número da conta e a senha de negociação por email — volte aqui e informe o número abaixo.</li>
                     </ol>

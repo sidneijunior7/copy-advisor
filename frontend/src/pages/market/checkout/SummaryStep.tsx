@@ -5,6 +5,7 @@ import type { PublicListing, SimulationStep, Subscription } from '../../../api';
 import ResendLinkButton from '../../../components/ResendLinkButton';
 import { Button } from '../../../components/ui/Button';
 import SellerInfo from '../../../components/market/SellerInfo';
+import B3AccountNotice from '../../../components/market/B3AccountNotice';
 import { Input } from '../../../components/ui/Field';
 import { formatMoney } from '../../../lib/money';
 import { cn } from '../../../lib/utils';
@@ -128,6 +129,8 @@ export function PaySummary(p: SummaryProps) {
             </dl>
             {consult && <p className="hidden text-sm text-muted-foreground lg:block">Preço sob consulta: o trader responde com o valor.</p>}
 
+            <B3AccountNotice markets={listing.markets} />
+
             {listing.pay_online && (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                     <CreditCard className="size-4 shrink-0" /> Pagamento com cartão de crédito, na página segura da Stripe.
@@ -179,6 +182,8 @@ export function PromoSummary({ listing, code, onCode, email, unverified, risk, o
             </StepHeader>
 
             <SellerInfo seller={listing.seller} fallbackName={listing.manager.name} className="lg:hidden" />
+
+            <B3AccountNotice markets={listing.markets} className="max-w-xl" />
 
             <div className="max-w-sm space-y-2">
                 <label htmlFor="promo-code" className="text-sm font-medium">Código de lançamento</label>

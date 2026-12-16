@@ -434,10 +434,11 @@ class HubCore:
         profit = _float(f[10]) if len(f) == 11 else None
         # The slave reports the last seq it applied. It only measures this execution when that POS was
         # about the same position; a late entry through SNAP still counts, from the POS it missed. A refused
-        # order or a copy held back by the lot limit is no execution: it has no latency.
+        # order or a copy held back by the lot limit is no execution: it has no latency. Neither has CLOSE_EXT, a
+        # close at the client (SL, TP, manual): it answers no POS, and would count the time the position was open.
         latency_ms = None
         sent = self.sent.get((portfolio_id, int(seq)))
-        if sent is not None and sent[0] == uid and int(retcode) in models.EXECUTION_DONE:
+        if sent is not None and sent[0] == uid and action != "CLOSE_EXT" and int(retcode) in models.EXECUTION_DONE:
             latency_ms = max(0, round((self.clock() - sent[1]) * 1000))
             self.latencies.append(latency_ms)
         self.persist({

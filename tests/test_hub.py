@@ -50,8 +50,8 @@ class Harness:
         body = ";".join(f"{p},0,EURUSD,{v},1.10000,1.09,1.12,555" for p, v in entries)
         self.master(f"V2SYNC|{login}|{body}")
 
-    def exec(self, uid, seq, portfolio_id=7, retcode=10009):
-        self.core.handle_exec(f"EXEC|0|-|{uid}|OPEN|555001|1|1.1001|{retcode}|{seq}".split("|"),
+    def exec(self, uid, seq, portfolio_id=7, retcode=10009, action="OPEN"):
+        self.core.handle_exec(f"EXEC|0|-|{uid}|{action}|555001|1|1.1001|{retcode}|{seq}".split("|"),
                               portfolio_id=portfolio_id, login=12345)
 
     def payloads(self, prefix, portfolio_id=7):
@@ -273,6 +273,15 @@ def test_exec_latency_matches_the_pos_it_answers():
     h.exec("900_1", 1)
     assert h.jobs[-1]["latency_ms"] == 250
     assert h.core.latency_stats() == {"count": 1, "p50": 250, "p95": 250, "max": 250}
+
+
+def test_a_close_at_the_client_has_no_latency():
+    h = Harness(directory=make_directory(portfolios=(7,)))
+    h.v2("OPEN", 1, 1.0)
+    h.now += 1800  # The client's stop loss, half an hour later, reported with the last seq it applied
+    h.exec("900_1", 1, action="CLOSE_EXT")
+    assert h.jobs[-1]["latency_ms"] is None
+    assert h.core.latency_stats() == {"count": 0}
 
 
 @pytest.mark.parametrize("retcode", [10019, 10034, 10018])  # No margin, lot limit, market closed
