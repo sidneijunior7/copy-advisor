@@ -1,16 +1,16 @@
 {
-    "master": {
-        "version": "4.01",
-        "file": "Trademetric Copy Trader Master.ex5",
-        "size": 47236,
-        "sha256": "db934871f1ab73ce0ed0c7832859f2f33f3881201fb6dba2a29bf94b742d691d",
-        "built_at": "2026-10-18T16:13:59Z"
-    },
-    "slave": {
-        "version": "4.06",
-        "file": "Trademetric Copy Trader Slave.ex5",
-        "size": 123884,
-        "sha256": "fefdca2d363b0ad508d643fef5cfd8ed6b1d80c106021c9ad02f163ad822c9f4",
-        "built_at": "2026-12-14T16:17:25Z"
-    }
+    "master":  {
+                   "version":  "4.01",
+                   "file":  "Trademetric Copy Trader Master.ex5",
+                   "size":  47236,
+                   "sha256":  "db934871f1ab73ce0ed0c7832859f2f33f3881201fb6dba2a29bf94b742d691d",
+                   "built_at":  "2026-10-18T16:13:59Z"
+               },
+    "slave":  {
+                  "version":  "4.07",
+                  "file":  "Trademetric Copy Trader Slave.ex5",
+                  "size":  122846,
+                  "sha256":  "b33af2c67e7f49d4c2035b29abe917c042a1e164e64b9cdbcab70469ba550966",
+                  "built_at":  "2026-12-16T20:23:49Z"
+              }
 }

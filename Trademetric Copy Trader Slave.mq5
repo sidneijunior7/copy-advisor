@@ -5,8 +5,8 @@
 //+------------------------------------------------------------------+
 #property copyright "Copyright 2026, Trademetric Inc."
 #property link "https://www.trademetric.com.br"
-#property version "4.06"
-#define VERSAO "4.06"
+#property version "4.07"
+#define VERSAO "4.07"
 
 #include "Include/TDM/WsClient.mqh"
 #include <Trade\Trade.mqh>
@@ -747,10 +747,14 @@ bool Abrir(int c, int type, double vol, double price_open, double sl, double tp,
   string sym = copias[c].symbol;
   ENUM_ORDER_TYPE ot = type == 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
   // Antes da execução o desvio é estimado pelo preço atual; AjustarSLTP o fixa
-  // pela entrada real
+  // pela entrada real. Símbolo ainda sem cotação (contrato novo, primeira
+  // operação nele) devolve preço 0, e o desvio levaria o SL a perto de zero:
+  // vão os níveis do master
   double desvio = copias[c].desvio;
-  if (desvio == EMPTY_VALUE)
-    desvio = price_open > 0 ? PrecoDeEntrada(sym, type) - price_open : 0;
+  if (desvio == EMPTY_VALUE) {
+    double preco = PrecoDeEntrada(sym, type);
+    desvio = price_open > 0 && preco > 0 ? preco - price_open : 0;
+  }
   sl = cfg_copy_sltp ? NivelLocal(sym, sl, desvio) : 0;
   tp = cfg_copy_sltp ? NivelLocal(sym, tp, desvio) : 0;
   if (!TemMargem(sym, ot, vol)) {
