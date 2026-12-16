@@ -190,9 +190,9 @@ export default function SimulatorStart() {
                     </p>
                     <div className="space-y-2">
                         <p className="text-4xl font-bold tabular-nums">{guess}%</p>
-                        <input type="range" min={0} max={50} step={1} value={guess} onChange={e => setGuess(Number(e.target.value))}
+                        <input type="range" min={0} max={100} step={1} value={guess} onChange={e => setGuess(Number(e.target.value))}
                             aria-label="Maior queda esperada, em porcentagem do capital" className="w-full accent-primary" />
-                        <div className="flex justify-between text-xs text-muted-foreground"><span>0%</span><span>50%</span></div>
+                        <div className="flex justify-between text-xs text-muted-foreground"><span>0%</span><span>100%</span></div>
                         <p className="text-sm text-muted-foreground">
                             Com {formatMoney(capital, currency)}, {guess}% seriam {formatMoney(capital * guess / 100, currency)} de queda.
                         </p>

@@ -60,7 +60,7 @@ export default function Replay({ data, capital, quantity, onDone, onSkip }: {
                 </p>
             ) : (
                 <>
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid grid-cols-3 gap-2 sm:gap-3">
                         <Stat label="Saldo no replay" value={formatMoney(last?.v ?? capital, currency)} />
                         <Stat label="Operação" value={`${shown} de ${points.length}`} />
                         <Stat label="Pior momento" value={formatMoney(worst, currency)} tone={worst < capital ? 'down' : undefined} />
@@ -103,9 +103,9 @@ export default function Replay({ data, capital, quantity, onDone, onSkip }: {
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'down' }) {
     return (
-        <div className="rounded-lg border border-border bg-card p-3">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className={cn('text-lg font-bold tabular-nums', tone === 'down' && 'text-destructive')}>{value}</p>
+        <div className="rounded-lg border border-border bg-card p-2 sm:p-3">
+            <p className="text-[11px] sm:text-xs text-muted-foreground">{label}</p>
+            <p className={cn('break-words text-xs font-bold tabular-nums sm:text-lg', tone === 'down' && 'text-destructive')}>{value}</p>
         </div>
     );
 }
