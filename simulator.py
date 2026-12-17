@@ -499,7 +499,7 @@ def daily(db: Session, now: datetime.datetime) -> List[dict]:
         if not todays:
             continue
         user = db.get(models.User, sim.user_id)
-        out.append({"user_id": user.id, "first_name": (user.name or "").split()[0] if (user.name or "").split() else None,
+        out.append({"simulation_id": sim.id, "user_id": user.id, "first_name": (user.name or "").split()[0] if (user.name or "").split() else None,
                     "phone": user.phone, "portfolio": sim.listing.title, "trades": len(todays),
                     "net": round(sum(t["result"] for t in todays), 2), "balance": v["balance"],
                     "currency": sim.currency})

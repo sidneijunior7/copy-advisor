@@ -409,3 +409,52 @@ def test_only_a_checked_credential_publishes_and_a_refusal_takes_the_portfolios_
     assert any(to == trader_email and "Não conseguimos confirmar" in subject for to, subject in sent)
     r = publish()
     assert r.status_code == 409 and "Número não consta" in r.json()["detail"]
+
+
+def test_marketplace_returns_and_drawdown_use_recommended_capital(client):
+    manager_id, mgr, portfolio_id, listing = published(client, title=f"Retorno {uuid.uuid4().hex[:6]}")
+    slug = listing["slug"]
+    marketplace.clear_cache()
+
+    # Zero trades with min_capital > 0 must still keep percentages as None
+    initial_card = next(l for l in client.get("/api/marketplace").json() if l["slug"] == slug)
+    assert (initial_card["stats"]["trades"], initial_card["stats"]["return_pct"], initial_card["stats"]["max_drawdown_pct"]) == (0, None, None)
+
+    now = datetime.datetime.utcnow()
+    with database.SessionLocal() as db:
+        strategy = db.get(models.Portfolio, portfolio_id).strategies[0]
+        login = uuid.uuid4().int % 10**8
+        db.add(models.AccountSnapshot(kind="master", owner_id=manager_id, login=login, balance=500_000, equity=500_000,
+                                      currency="BRL", hour=(now - datetime.timedelta(days=10)).replace(minute=0, second=0, microsecond=0)))
+        db.add(models.DashLink(portfolio_id=portfolio_id, token_encrypted="x", deal_cursor=0, send_since=now - datetime.timedelta(days=30),
+                               backtest='{"initial_balance": 10000, "capital": 2500, "currency": "BRL", "pnl": [1]}'))
+        for pos_id, pnl, days_ago in ((1, 300.0, 5), (2, -100.0, 4)):
+            closed = now - datetime.timedelta(days=days_ago)
+            db.add(models.MasterPosition(manager_id=manager_id, strategy_id=strategy.id, master_login=login,
+                                         pos_id=pos_id, symbol="WIN", type=0, volume=1, price_open=1, closed_at=closed))
+            db.add(models.PortfolioTrade(portfolio_id=portfolio_id, manager_id=manager_id, master_login=login,
+                                         pos_id=pos_id, strategy_id=strategy.id, sent_at=closed - datetime.timedelta(hours=1)))
+            db.add(models.MasterDeal(manager_id=manager_id, master_login=login, deal_id=pos_id * 10, pos_id=pos_id,
+                                     entry=1, type=1, symbol="WIN", volume=1, price=1, profit=pnl, swap=0,
+                                     commission=0, time=closed))
+        db.commit()
+    marketplace.clear_cache()
+
+    # LISTING has min_capital = 5000, net = 200 -> 4.0%, max_drawdown = 100 -> 2.0%
+    card = next(l for l in client.get("/api/marketplace").json() if l["slug"] == slug)
+    detail = client.get(f"/api/marketplace/{slug}").json()
+    perf = client.get(f"/api/marketplace/{slug}/performance", params={"days": 365}).json()
+    assert (card["stats"]["return_pct"], card["stats"]["max_drawdown_pct"]) == (4.0, 2.0)
+    assert (detail["stats"]["return_pct"], detail["stats"]["max_drawdown_pct"]) == (4.0, 2.0)
+    assert (perf["capital_source"], perf["start_balance"], perf["return_pct"], perf["max_drawdown_pct"]) == ("listing", 5000.0, 4.0, 2.0)
+
+    # Updating min_capital clears cache and recalculates marketplace percentages immediately
+    r = client.put(f"/portfolios/{portfolio_id}/listing", headers=mgr,
+                   json={**LISTING, "title": listing["title"], "slug": slug, "min_capital": 10_000})
+    assert r.status_code == 200
+    card2 = next(l for l in client.get("/api/marketplace").json() if l["slug"] == slug)
+    detail2 = client.get(f"/api/marketplace/{slug}").json()
+    perf2 = client.get(f"/api/marketplace/{slug}/performance", params={"days": 365}).json()
+    assert (card2["stats"]["return_pct"], card2["stats"]["max_drawdown_pct"]) == (2.0, 1.0)
+    assert (detail2["stats"]["return_pct"], detail2["stats"]["max_drawdown_pct"]) == (2.0, 1.0)
+    assert (perf2["capital_source"], perf2["start_balance"], perf2["return_pct"], perf2["max_drawdown_pct"]) == ("listing", 10_000.0, 2.0, 1.0)

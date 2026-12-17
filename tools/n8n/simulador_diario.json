@@ -1,0 +1,240 @@
+{
+ "name": "TDM Funil - Fechamento do Ambiente de Testes",
+ "nodes": [
+  {
+   "name": "Seg a sex, 18h",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 18 * * 1-5"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Executar à mão",
+   "type": "n8n-nodes-base.manualTrigger",
+   "typeVersion": 1,
+   "position": [
+    0,
+    200
+   ],
+   "parameters": {}
+  },
+  {
+   "name": "Buscar fechamentos",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.4,
+   "position": [
+    240,
+    100
+   ],
+   "parameters": {
+    "url": "https://mirror.trademetric.com.br/integrations/funnel/simulations/daily",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "options": {}
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "kwdIPc63AhRyl7TC",
+     "name": "Mirror Funil (X-Funnel-Key)"
+    }
+   }
+  },
+  {
+   "name": "Já enviados hoje",
+   "type": "n8n-nodes-base.mySql",
+   "typeVersion": 2.5,
+   "position": [
+    480,
+    100
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT passo FROM funil_envios WHERE passo LIKE 'simdia\\_%' AND enviado_em > NOW() - INTERVAL 2 DAY",
+    "options": {}
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "credentials": {
+    "mySql": {
+     "id": "rYZRVLn3mWKCRYBA",
+     "name": "MySQL account"
+    }
+   }
+  },
+  {
+   "name": "Decidir envios",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    720,
+    100
+   ],
+   "parameters": {
+    "jsCode": "// One WhatsApp per running simulation with trades closed today, once a day\nconst sims = $('Buscar fechamentos').first().json.simulations || [];\nconst done = new Set($('Já enviados hoje').all().map(i => i.json.passo).filter(Boolean));\nconst today = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(2, 10).replace(/-/g, '');  // Brasília, YYMMDD\nconst money = (v, currency) => {\n  try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(v).replace(/\\u00a0/g, ' '); }\n  catch (e) { return `${currency} ${v.toFixed(2)}`; }\n};\nconst out = [];\nfor (const s of sims) {\n  const passo = `simdia_${s.simulation_id}_${today}`;\n  if (!s.phone || done.has(passo)) continue;\n  out.push({ json: {\n    user_id: s.user_id, passo, canal: 'whatsapp', phone: s.phone, template: 'sim_fechamento_dia',\n    params: [s.portfolio, s.trades, money(s.net, s.currency), money(s.balance, s.currency)],\n  } });\n}\nreturn out;"
+   }
+  },
+  {
+   "name": "Enviar WhatsApp (template)",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.4,
+   "position": [
+    960,
+    100
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v26.0/1283153511542330/messages",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpBearerAuth",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({\n  messaging_product: 'whatsapp',\n  to: $json.phone,\n  type: 'template',\n  template: {\n    name: $json.template,\n    language: { code: 'pt_BR' },\n    components: $json.params.length ? [{ type: 'body', parameters: $json.params.map(t => ({ type: 'text', text: String(t) })) }] : []\n  }\n}) }}",
+    "options": {
+     "batching": {
+      "batch": {
+       "batchSize": 5,
+       "batchInterval": 1000
+      }
+     }
+    }
+   },
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpBearerAuth": {
+     "id": "tCOsDnDvUljNcpuV",
+     "name": "Bearer - Meta Access Token"
+    }
+   }
+  },
+  {
+   "name": "Resultado do WhatsApp",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1200,
+    100
+   ],
+   "parameters": {
+    "jsCode": "// Meta's answer: the message id when it took it. An error is not logged (the next run tries again inside the\n// rule's window); it shows in the execution\nconst rows = [];\n$input.all().forEach((item, i) => {\n  const src = $('Decidir envios').itemMatching(i).json;\n  const m = item.json.messages;\n  if (m && m[0] && m[0].id) rows.push([src.user_id, src.passo, src.canal, 'enviado', String(m[0].id).slice(0, 255)]);\n});\nreturn rows.map(row => ({ json: { row } }));"
+   }
+  },
+  {
+   "name": "Registrar envio",
+   "type": "n8n-nodes-base.mySql",
+   "typeVersion": 2.5,
+   "position": [
+    1440,
+    100
+   ],
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "INSERT INTO funil_envios (user_id, passo, canal, status, detalhe) VALUES ($1, $2, $3, $4, $5)\nON DUPLICATE KEY UPDATE status = VALUES(status), detalhe = VALUES(detalhe), enviado_em = NOW()",
+    "options": {
+     "queryReplacement": "={{ $json.row }}"
+    }
+   },
+   "credentials": {
+    "mySql": {
+     "id": "rYZRVLn3mWKCRYBA",
+     "name": "MySQL account"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Seg a sex, 18h": {
+   "main": [
+    [
+     {
+      "node": "Buscar fechamentos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Executar à mão": {
+   "main": [
+    [
+     {
+      "node": "Buscar fechamentos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Buscar fechamentos": {
+   "main": [
+    [
+     {
+      "node": "Já enviados hoje",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Já enviados hoje": {
+   "main": [
+    [
+     {
+      "node": "Decidir envios",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decidir envios": {
+   "main": [
+    [
+     {
+      "node": "Enviar WhatsApp (template)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Enviar WhatsApp (template)": {
+   "main": [
+    [
+     {
+      "node": "Resultado do WhatsApp",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Resultado do WhatsApp": {
+   "main": [
+    [
+     {
+      "node": "Registrar envio",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "timezone": "America/Sao_Paulo",
+  "saveDataSuccessExecution": "all"
+ }
+}

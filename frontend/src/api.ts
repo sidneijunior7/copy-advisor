@@ -440,10 +440,10 @@ export type PerformanceStats = {
     curve: { t: string; v: number }[];
 };
 
-// capital_source: what return_pct is over (dash-mc: maximum drawdown plus 3 sigma of the portfolio's Monte Carlo on
-// the Dash; dash: balance declared on the Dash; account: the Master's balance) or why there is none (accounts,
-// currency-mismatch)
-export type CapitalSource = 'dash-mc' | 'dash' | 'account' | 'accounts' | 'currency-mismatch' | null;
+// capital_source: what return_pct is over (listing: recommended capital on the listing; dash-mc: maximum drawdown
+// plus 3 sigma of the portfolio's Monte Carlo on the Dash; dash: balance declared on the Dash; account: the Master's
+// balance) or why there is none (accounts, currency-mismatch)
+export type CapitalSource = 'listing' | 'dash-mc' | 'dash' | 'account' | 'accounts' | 'currency-mismatch' | null;
 
 export type PortfolioPerformance = PerformanceStats & {
     strategies: { id: number | null; name: string | null; trades: number; net: number }[]; // null: homologation trades of no known strategy

@@ -8,7 +8,12 @@ const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', '
 export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]}/${month.slice(2, 4)}`;
 
 // What the return is over, after the amount
-export const CAPITAL_SOURCE: Record<string, string> = { 'dash-mc': 'DD máx. +3σ do Dash', dash: 'capital do Dash', account: 'saldo da conta' };
+export const CAPITAL_SOURCE: Record<string, string> = {
+    listing: 'capital recomendado',
+    'dash-mc': 'DD máx. +3σ do Dash',
+    dash: 'capital do Dash',
+    account: 'saldo da conta',
+};
 export const NO_CAPITAL: Record<string, string> = {
     accounts: 'operações de mais de uma conta Master',
     'currency-mismatch': 'capital do Dash em outra moeda',

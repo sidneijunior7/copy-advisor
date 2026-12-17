@@ -373,7 +373,7 @@ def test_the_funnel_knows_where_the_client_is_and_the_day_closes_for_whatsapp(cl
 
         closing = simulator.daily(db, now)
     mine = [c for c in closing if c["user_id"] == user_id]
-    assert len(mine) == 1 and mine[0]["trades"] == 1 and mine[0]["net"] == 70 and mine[0]["balance"] == 10_070
+    assert len(mine) == 1 and mine[0]["simulation_id"] > 0 and mine[0]["trades"] == 1 and mine[0]["net"] == 70 and mine[0]["balance"] == 10_070
     assert mine[0]["first_name"] == "Maria" and mine[0]["phone"] == "5511912345678"
 
     monkeypatch.setenv("FUNNEL_API_KEY", "chave-de-teste")

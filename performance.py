@@ -10,10 +10,11 @@ whatever the portfolio's strategies or account are now. The trades from before t
 Before the copy, the track record is the portfolio's homologation: the live tracking of its strategies on the
 Trademetric Dash, frozen as it arrived (dash_bridge.freeze_incubation), from the account the portfolio copies from.
 
-Return and drawdown in percent are over the portfolio's capital (track_capital): the one declared on the Dash, which
-sizes the strategies (Monte Carlo on the backtest), else the Master account's balance before the period's first
-trade. A demo account holding far more than the strategies use would otherwise shrink them. With more than one
-Master account behind a portfolio they are left out: the accounts do not add up to one.
+Return and drawdown in percent are over the listing's recommended capital (Listing.min_capital) when set in the
+same currency, else the portfolio's capital (track_capital): the one declared on the Dash, which sizes the
+strategies (Monte Carlo on the backtest), else the Master account's balance before the period's first trade. A demo
+account holding far more than the strategies use would otherwise shrink them. With more than one Master account
+behind a portfolio they are left out: the accounts do not add up to one.
 """
 import bisect
 import datetime
@@ -302,6 +303,29 @@ def track_capital(db: Session, p: models.Portfolio, logins: List[int]) -> dict:
             "source": "dash-mc" if monte_carlo else "dash"}
 
 
+def portfolio_capital(db: Session, p: models.Portfolio, track: dict, rows: list) -> Tuple[Optional[float], Optional[str], Optional[str]]:
+    """Capital, currency and source used for portfolio return/drawdown percentages.
+
+    Prefers the listing's recommended capital (`Listing.min_capital`) when positive and in the same currency,
+    falling back to Dash / Master account capital (`track_capital`). Returns `None` capital when `rows` is empty.
+    """
+    if track["source"] == "accounts":
+        return None, None, "accounts"
+    listing = db.query(models.Listing).filter(models.Listing.portfolio_id == p.id).first()
+    track_currency = (track["currency"] or "").upper() or None
+    if listing is not None and listing.min_capital and listing.min_capital > 0:
+        listing_currency = (listing.currency or "BRL").upper()
+        if track_currency is None or track_currency == listing_currency:
+            currency = track["currency"] or listing_currency
+            return (round(float(listing.min_capital), 2) if rows else None), currency, "listing"
+    capital = track["capital"]
+    if track["source"] == "account":
+        capital = round(track["balance_at"](min(opened for _, _, _, opened, _ in rows)), 2) if rows else None
+    elif not rows:
+        capital = None
+    return capital, track["currency"], track["source"]
+
+
 def portfolio(db: Session, p: models.Portfolio, days: int, now: datetime.datetime) -> dict:
     """The portfolio's track record in the period: its homologation on the Dash, then the positions its clients got,
     as the Master's deals tell them."""
@@ -313,20 +337,18 @@ def portfolio(db: Session, p: models.Portfolio, days: int, now: datetime.datetim
     for at, result, strategy_id, _, _ in rows:
         by_strategy.setdefault(strategy_id, []).append((at, result))
     lots = sum(volume for _, _, _, _, volume in rows)  # The average result per lot is net / lots
-    capital = track["capital"]
-    if track["source"] == "account":
-        capital = round(track["balance_at"](min(opened for _, _, _, opened, _ in rows)), 2) if rows else None
+    capital, currency, capital_source = portfolio_capital(db, p, track, rows)
     # A strategy taken out of the portfolio still has its trades here; None: homologation trades of no known strategy
     names = {s.id: s.name for s in db.query(models.Strategy)
              .filter(models.Strategy.id.in_(sorted(k for k in by_strategy if k is not None)))}
     return {
-        **stats(results, capital, track["currency"]),
+        **stats(results, capital, currency),
         "strategies": [{"id": sid, "name": names.get(sid), "trades": len(rs), "net": round(sum(r for _, r in rs), 2)}
                        for sid, rs in sorted(by_strategy.items(), key=lambda kv: (kv[0] is None, kv[0] or 0))],
         "lots": round(lots, 2),
         "per_lot": round(sum(r for _, r in results) / lots, 2) if lots > 0 else None,
         "master_login": p.master_login,
-        "capital_source": track["source"],
+        "capital_source": capital_source,
         "before_mirror": before_mirror(db, p, start),
         "homologation": {"trades": len(trades), "net": round(sum(t.pnl for t in trades), 2),
                          "verified": sum(1 for t in trades if t.verified),

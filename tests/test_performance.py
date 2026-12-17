@@ -306,3 +306,64 @@ def test_the_assets_of_the_copy_by_lots(client):
         assert performance.assets(db, p, ago(1)) == []
     finally:
         db.close()
+
+
+def test_portfolio_percentages_prefer_listing_min_capital(client):
+    """Return and drawdown percentages use Listing.min_capital first (including with lot_factor), falling back on
+    currency mismatch, missing/zero min_capital, and returning None when there are no trades."""
+    manager_id, mgr, portfolio_id, magic, strategy_id = portfolio_with_strategy(client, "MinCap")
+    login = uuid.uuid4().int % 10**8
+    seed_track(manager_id, portfolio_id, magic, login, "XP Investimentos", "BRL", 500_000, [(1, 300, 5), (2, -100, 4)])
+    db = database.SessionLocal()
+    try:
+        db.add(models.DashLink(portfolio_id=portfolio_id, token_encrypted="x", deal_cursor=0, send_since=ago(30),
+                               backtest='{"initial_balance": 10000, "capital": 2500, "currency": "BRL", "pnl": [1]}'))
+        listing = models.Listing(portfolio_id=portfolio_id, slug=f"mincap-{uuid.uuid4().hex[:6]}", title="MinCap",
+                                 currency="BRL", min_capital=5000.0, status="published")
+        db.add(listing)
+        db.commit()
+        listing_id = listing.id
+    finally:
+        db.close()
+
+    url = f"/portfolios/{portfolio_id}/performance"
+    p = client.get(url, headers=mgr).json()
+    assert (p["capital_source"], p["start_balance"], p["return_pct"], p["max_drawdown_pct"]) == ("listing", 5000.0, 4.0, 2.0)
+
+    # lot_factor scales the 1x portfolio result/drawdown over the 1x listing recommended capital
+    assert client.put(f"/portfolios/{portfolio_id}/strategies/{strategy_id}/factor", headers=mgr, json={"lot_factor": 3}).status_code == 200
+    p = client.get(url, headers=mgr).json()
+    assert (p["net"], p["start_balance"], p["return_pct"], p["max_drawdown_pct"]) == (600.0, 5000.0, 12.0, 6.0)
+    assert client.put(f"/portfolios/{portfolio_id}/strategies/{strategy_id}/factor", headers=mgr, json={"lot_factor": 1}).status_code == 200
+
+    # Currency mismatch between Master (BRL) and Listing (USD) skips min_capital and falls back to Dash
+    db = database.SessionLocal()
+    try:
+        db.get(models.Listing, listing_id).currency = "USD"
+        db.commit()
+    finally:
+        db.close()
+    p = client.get(url, headers=mgr).json()
+    assert (p["capital_source"], p["start_balance"], p["return_pct"]) == ("dash-mc", 2500.0, 8.0)
+
+    # Zero or missing min_capital also falls back to Dash
+    db = database.SessionLocal()
+    try:
+        listing = db.get(models.Listing, listing_id)
+        listing.currency = "BRL"
+        listing.min_capital = 0.0
+        db.commit()
+    finally:
+        db.close()
+    p = client.get(url, headers=mgr).json()
+    assert (p["capital_source"], p["start_balance"], p["return_pct"]) == ("dash-mc", 2500.0, 8.0)
+
+    # No trades in the period keeps start_balance, return_pct, and max_drawdown_pct as None
+    db = database.SessionLocal()
+    try:
+        db.get(models.Listing, listing_id).min_capital = 5000.0
+        db.commit()
+    finally:
+        db.close()
+    empty = client.get(url, headers=mgr, params={"days": 1}).json()
+    assert (empty["trades"], empty["start_balance"], empty["return_pct"], empty["max_drawdown_pct"]) == (0, None, None, None)
